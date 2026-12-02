@@ -99,13 +99,22 @@
   textarea.ta{width:100%;min-height:80px;padding:12px 14px;border:2px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;font-size:15px;outline:none;resize:vertical}
   .brand{display:flex;align-items:center;gap:10px;margin-bottom:6px}
   .brand h1{margin:0}
+  .pcard{background:var(--bg);border-radius:14px;padding:12px 14px;margin-top:12px}
+  .pcard>b{font-size:16px}
+  .psec{margin-top:8px}
+  .pt{font-size:12.5px;font-weight:600;color:var(--mute);margin-bottom:4px}
+  .prow{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin-top:6px}
+  .pbar{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:3px}
+  .pbar>i{display:block;height:100%;background:#8b5cf6;border-radius:99px}
+  .pbar.full>i{background:var(--ok)}
+  .pmute{font-size:13px;color:var(--mute)}
   #logo{font-size:30px;line-height:1;flex:none;user-select:none;-webkit-user-select:none;cursor:default;-webkit-tap-highlight-color:transparent}
 </style>
 </head>
 <body>
 <div class="hero">
   <div class="brand"><div id="logo" role="img" aria-label="logo">🎓</div><h1>My Study Checklist</h1></div>
-  <div class="sub">Add a subject, add its topics, tick them off. When every topic is done, the main subject ticks itself!</div>
+  <div class="sub">Tick each topic when you finish it. When every topic is done, the main subject ticks itself!</div>
   <span class="who" id="who">Loading…</span><button class="hbtn" id="logoutBtn" hidden>Log out</button><button class="hbtn" id="backAdminBtn" hidden>← Back to Admin</button>
 </div>
 
@@ -146,6 +155,10 @@
     </form>
     <div class="msg" id="adminMsg"></div>
     <div id="userList"></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+    <h2>📊 Friends' progress</h2>
+    <button class="btn" type="button" id="refreshProg" style="margin-top:0;background:var(--bg);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Refresh progress</button>
+    <div id="progList"></div>
     <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
     <h2>📢 Post a note / material</h2>
     <form id="addNote">
@@ -239,18 +252,41 @@ function show(v){
   $('backAdminBtn').hidden=!(me&&adminMode);
   $('who').textContent=me?(adminMode?'👁 Admin viewing: '+me:'👤 '+me):(v.startsWith('admin')?'🔐 Admin':'Please log in');
 }
-const docRef=t=>db.doc('progress/'+me+'/lists/'+t);
-async function load(){
-  try{
-    const snap=await docRef(tab).get();
-    if(snap.exists){const a=JSON.parse((snap.data()||{}).json||'[]');return Array.isArray(a)?a:[]}
-  }catch(e){}
-  return [];
+function compose(plan,prog){
+  const ticks=(prog&&prog.ticks)||{};
+  return plan.map(s=>({id:s.id,name:s.name,open:true,done:!!ticks[s.id],
+    topics:(s.topics||[]).map(t=>({id:t.id,name:t.name,done:!!ticks[t.id]}))}));
 }
-function save(){
+async function readPair(u,t){
+  const [p,g]=await Promise.all([db.doc('plans/'+u+'/lists/'+t).get(),db.doc('progress/'+u+'/lists/'+t).get()]);
+  let plan=[],prog=g.exists?g.data():null;
+  if(p.exists){
+    try{const a=JSON.parse((p.data()||{}).json||'[]');if(Array.isArray(a))plan=a}catch(e){}
+  }else if(prog&&prog.json){
+    try{
+      const a=JSON.parse(prog.json);
+      if(Array.isArray(a)){
+        plan=a;const ticks={};
+        a.forEach(x=>{if(x.done&&!(x.topics||[]).length)ticks[x.id]=true;(x.topics||[]).forEach(y=>{if(y.done)ticks[y.id]=true})});
+        prog={ticks};
+      }
+    }catch(e){}
+  }
+  return compose(plan,prog);
+}
+async function load(){
+  try{return await readPair(me,tab)}catch(e){return []}
+}
+function save(structure){
   if(!db||!me)return;
-  const t=tab,u=me,j=JSON.stringify(data);
-  saveQ=saveQ.then(()=>db.doc('progress/'+u+'/lists/'+t).set({json:j})).catch(()=>{$('who').textContent='⚠️ Could not save'});
+  const t=tab,u=me;
+  const ticks={};
+  data.forEach(s=>{if(!s.topics.length&&s.done)ticks[s.id]=true;s.topics.forEach(x=>{if(x.done)ticks[x.id]=true})});
+  const plan=JSON.stringify(data.map(s=>({id:s.id,name:s.name,topics:s.topics.map(x=>({id:x.id,name:x.name}))})));
+  saveQ=saveQ.then(async()=>{
+    await db.doc('progress/'+u+'/lists/'+t).set({ticks});
+    if(structure&&adminMode)await db.doc('plans/'+u+'/lists/'+t).set({json:plan});
+  }).catch(()=>{$('who').textContent='⚠️ Could not save'});
 }
 async function setTab(t){
   tab=t;const my=++loadToken;
@@ -384,17 +420,52 @@ async function listUsers(){
         });
         return b;
       };
-      const wipe=()=>Promise.all(['writing','reading'].map(t=>db.doc('progress/'+d.id+'/lists/'+t).delete()));
+      const wipe=()=>Promise.all(['writing','reading'].flatMap(t=>[db.doc('progress/'+d.id+'/lists/'+t).delete(),db.doc('plans/'+d.id+'/lists/'+t).delete()]));
       row.append(nm,
         mk('Open','',async()=>{me=d.id;adminMode=true;await enterApp()}),
         mk('Password','',async()=>{$('au').value=d.id;$('ap').value='';$('ap').focus();say('Type a new password for '+d.id+' and press Add / update user',true)}),
-        mk('Clear','red',async()=>{await wipe();say('Cleared all data of '+d.id,true)},true),
+        mk('Clear','red',async()=>{await wipe();say('Cleared all subjects and progress of '+d.id,true)},true),
         mk('Delete','red',async()=>{await wipe();await db.doc('accounts/'+d.id).delete();say('Deleted '+d.id,true);listUsers()},true));
       box.append(row);
     });
     if(!snap.docs.length){const p=document.createElement('div');p.className='msg';p.style.color='var(--mute)';p.textContent='No users yet.';box.append(p)}
   }catch(e){}
+  loadProgress();
 }
+async function loadProgress(){
+  const box=$('progList');box.replaceChildren();
+  const mutedP=t=>{const d=document.createElement('div');d.className='pmute';d.textContent=t;return d};
+  try{
+    const acc=await db.collection('accounts').get();
+    if(!acc.docs.length){box.append(mutedP('No users yet.'));return}
+    for(const a of acc.docs){
+      const card=document.createElement('div');card.className='pcard';
+      const h=document.createElement('b');h.textContent='👤 '+a.id;card.append(h);
+      for(const t of ['writing','reading']){
+        let arr=[];
+        try{arr=await readPair(a.id,t)}catch(e){}
+        const sec=document.createElement('div');sec.className='psec';
+        const st=document.createElement('div');st.className='pt';st.textContent=t==='writing'?'✍️ Writing':'📖 Reading';
+        sec.append(st);
+        if(!arr.length)sec.append(mutedP('No subjects yet'));
+        arr.forEach(s=>{
+          const done=isDone(s),dc=s.topics.filter(x=>x.done).length;
+          const pct=s.topics.length?Math.round(dc/s.topics.length*100):(done?100:0);
+          const row=document.createElement('div');row.className='prow';
+          const n=document.createElement('span');n.textContent=(done?'✅ ':'')+s.name;
+          const c=document.createElement('span');c.textContent=(s.topics.length?dc+'/'+s.topics.length+' · ':'')+pct+'%';
+          row.append(n,c);
+          const bar=document.createElement('div');bar.className='pbar'+(done?' full':'');
+          const i=document.createElement('i');i.style.width=pct+'%';bar.append(i);
+          sec.append(row,bar);
+        });
+        card.append(sec);
+      }
+      box.append(card);
+    }
+  }catch(e){box.append(mutedP('Could not load progress'))}
+}
+$('refreshProg').addEventListener('click',loadProgress);
 $('addUser').addEventListener('submit',async e=>{
   e.preventDefault();
   const u=$('au').value.trim().toLowerCase(),p=$('ap').value;
@@ -469,7 +540,8 @@ function el(tag,props={},...kids){
 function render(){
   const list=document.getElementById('list');
   list.replaceChildren();
-  if(!data.length)list.append(el('div',{class:'empty'},el('b',{},'🌱'),'No subjects yet. Add your first one above!'));
+  $('addSubject').hidden=!adminMode;
+  if(!data.length)list.append(el('div',{class:'empty'},el('b',{},'🌱'),adminMode?'No subjects yet. Add the first one above!':'No subjects yet. Your admin will add them soon.'));
   data.forEach(s=>{
     const done=isDone(s);
     const doneCount=s.topics.filter(t=>t.done).length;
@@ -482,10 +554,10 @@ function render(){
     main.indeterminate=!done&&doneCount>0;
     const head=el('div',{class:'head'},
       main,
-      el('div',{class:'t',onclick:()=>{s.open=!s.open;save();render()}},s.name),
+      el('div',{class:'t',onclick:()=>{s.open=!s.open;render()}},s.name),
       el('span',{class:'cnt'},s.topics.length?`${doneCount}/${s.topics.length}`:'no topics'),
-      el('button',{class:'icon chev',title:'Open/close',onclick:()=>{s.open=!s.open;save();render()}},'›'),
-      el('button',{class:'icon del',title:'Delete subject',onclick:()=>{data=data.filter(x=>x!==s);save();render()}},'🗑')
+      el('button',{class:'icon chev',title:'Open/close',onclick:()=>{s.open=!s.open;render()}},'›'),
+      adminMode?el('button',{class:'icon del',title:'Delete subject',onclick:()=>{data=data.filter(x=>x!==s);save(true);render()}},'🗑'):''
     );
     const mini=el('div',{class:'mini'},el('i',{style:'width:'+pct+'%'}));
     const card=el('div',{class:'card'+(done?' done':'')+(s.open?' open':'')},head,mini);
@@ -495,19 +567,21 @@ function render(){
         body.append(el('div',{class:'topic'+(t.done?' done':'')},
           el('input',{type:'checkbox',checked:t.done,onchange:e=>change(()=>{t.done=e.target.checked})}),
           el('span',{},t.name),
-          el('button',{class:'icon del',title:'Delete topic',onclick:()=>{s.topics=s.topics.filter(x=>x!==t);save();render()}},'✕')
+          adminMode?el('button',{class:'icon del',title:'Delete topic',onclick:()=>{s.topics=s.topics.filter(x=>x!==t);save(true);render()}},'✕'):''
         ));
       });
+      if(adminMode){
       const inp=el('input',{type:'text',placeholder:'Add topic…',autocomplete:'off'});
       inp.dataset.sid=s.id;
       body.append(el('form',{class:'addtopic',onsubmit:e=>{
         e.preventDefault();
         const v=inp.value.trim();if(!v)return;
         s.topics.push({id:uid(),name:v,done:false});
-        save();render();
+        save(true);render();
         const again=document.querySelector('[data-sid="'+s.id+'"]');
         if(again)again.focus();
       }},inp,el('button',{class:'btn',type:'submit'},'+ Topic')));
+      }
       card.append(body);
     }
     list.append(card);
@@ -527,7 +601,7 @@ document.getElementById('addSubject').addEventListener('submit',e=>{
   const i=document.getElementById('newSubject');
   const v=i.value.trim();if(!v)return;
   data.push({id:uid(),name:v,done:false,open:true,topics:[]});
-  i.value='';save();render();
+  i.value='';save(true);render();
 });
 init();
 </script>
