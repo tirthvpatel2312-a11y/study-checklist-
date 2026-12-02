@@ -108,6 +108,27 @@
   .pbar>i{display:block;height:100%;background:#8b5cf6;border-radius:99px}
   .pbar.full>i{background:var(--ok)}
   .pmute{font-size:13px;color:var(--mute)}
+  .tab{font-size:12.5px;padding:10px 2px}
+  .page{margin:0 0 16px}
+  .nlist{margin:6px 0 0;padding-left:22px}
+  .nlist>li{margin:12px 0;font-size:16px}
+  .nlist ul{margin:5px 0 0;padding-left:20px;list-style:circle;font-weight:400;font-size:15px}
+  .nlist ul li{margin:3px 0;overflow-wrap:anywhere}
+  .nlist a{display:inline-block;margin-top:4px;color:var(--acc);font-weight:600;text-decoration:none}
+  .mcard{padding:12px 0;border-bottom:1px dashed var(--line)}
+  .mcard:last-child{border-bottom:0}
+  .mcard small{display:block;color:var(--mute);font-size:12.5px;margin:2px 0 8px}
+  .mcard button,.note button{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:13px;margin-right:6px}
+  .mcard button.red{color:var(--danger)}
+  .panel input[type=file]{width:100%;padding:10px;border:2px dashed var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px}
+  #viewer{position:fixed;inset:0;background:#2b2b33;z-index:100;display:flex;flex-direction:column}
+  #viewer[hidden]{display:none}
+  .vbar{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#111;color:#fff}
+  .vbar b{flex:1;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .vbar button{background:#3a3a46;color:#fff;border:0;border-radius:10px;padding:7px 12px;font-size:13px}
+  #vbody{flex:1;overflow:auto;padding:8px}
+  #vbody canvas{display:block;width:100%;height:auto;background:#fff;margin:0 auto 8px}
+  .vmsg{color:#ddd;text-align:center;padding:30px 10px;font-size:14px}
   #logo{font-size:30px;line-height:1;flex:none;user-select:none;-webkit-user-select:none;cursor:default;-webkit-tap-highlight-color:transparent}
 </style>
 </head>
@@ -162,18 +183,27 @@
     <button class="btn" type="button" id="refreshProg" style="margin-top:0;background:var(--bg);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Refresh progress</button>
     <div id="progList"></div>
     <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
-    <h2>📢 Post a note / material</h2>
+    <h2>📝 Notes</h2>
     <form id="addNote">
       <label for="nt">Title</label>
       <input type="text" id="nt" autocomplete="off">
-      <label for="nb">Note or rule (optional)</label>
+      <label for="nb">Note or rule (each new line becomes a bullet)</label>
       <textarea class="ta" id="nb"></textarea>
-      <label for="nu">Material link starting with https:// (optional)</label>
-      <input type="text" id="nu" autocomplete="off" autocapitalize="off">
-      <button class="btn" type="submit">Post to all users</button>
+      <button class="btn" type="submit">Post note to all users</button>
     </form>
     <div class="msg" id="noteMsg"></div>
     <div id="adminNotes"></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+    <h2>📎 Materials (PDF)</h2>
+    <form id="addMat">
+      <label for="mt">Title (optional)</label>
+      <input type="text" id="mt" autocomplete="off">
+      <label for="mf">PDF file (up to 5 MB)</label>
+      <input type="file" id="mf" accept="application/pdf,.pdf">
+      <button class="btn" type="submit">Upload PDF for all users</button>
+    </form>
+    <div class="msg" id="matMsg"></div>
+    <div id="adminMats"></div>
     <button class="btn" id="adminBack" style="background:var(--bg);color:var(--ink);box-shadow:none;border:1px solid var(--line)">← Back</button>
   </div>
 </div>
@@ -182,13 +212,23 @@
 <div class="tabs">
   <button class="tab on" data-tab="writing">✍️ Writing</button>
   <button class="tab" data-tab="reading">📖 Reading</button>
+  <button class="tab" data-tab="notes">📝 Notes</button>
+  <button class="tab" data-tab="materials">📎 Materials</button>
 </div>
 
-<div class="panel board" id="board" hidden>
-  <h2>📢 Notes &amp; Material</h2>
-  <div id="boardList"></div>
+<div class="panel page" id="notesView" hidden>
+  <h2>📝 Notes</h2>
+  <ul class="nlist" id="notesList"></ul>
+  <div class="pmute" id="notesEmpty" hidden>No notes yet.</div>
 </div>
 
+<div class="panel page" id="matView" hidden>
+  <h2>📎 Materials</h2>
+  <div id="matList"></div>
+  <div class="pmute" id="matEmpty" hidden>No materials yet.</div>
+</div>
+
+<div id="listWrap">
 <div class="overall">
   <div class="ovtop"><span id="ovtext">Overall progress</span><small id="ovpct"></small></div>
   <div class="bar" id="ovbar"><i></i></div>
@@ -200,7 +240,13 @@
 </form>
 
 <div id="list"></div>
+</div>
 
+</div>
+
+<div id="viewer" hidden>
+  <div class="vbar"><b id="vtitle"></b><button id="vdl" type="button">⬇ Download</button><button id="vclose" type="button">✕ Close</button></div>
+  <div id="vbody"></div>
 </div>
 
 <script type="module">
@@ -236,8 +282,8 @@ async function dropAdmin(){
   try{ if(auth.currentUser && !auth.currentUser.isAnonymous) await signOut(auth); }catch(e){}
   try{ if(!auth.currentUser) await signInAnonymously(auth); }catch(e){}
 }
-let tab='writing',data=[],db=null,me=null,isOwner=false,saveQ=Promise.resolve(),loadToken=0;
-try{const h=location.hash.slice(1);if(h==='writing'||h==='reading')tab=h}catch(e){}
+let tab='writing',view='writing',data=[],db=null,me=null,isOwner=false,saveQ=Promise.resolve(),loadToken=0;
+try{const h=location.hash.slice(1);if(['writing','reading','notes','materials'].includes(h)){view=h;if(h==='writing'||h==='reading')tab=h}}catch(e){}
 const $=id=>document.getElementById(id);
 const enc=new TextEncoder();
 const b64=u=>btoa(String.fromCharCode(...u));
@@ -283,15 +329,22 @@ function save(structure){
   }).catch(()=>{$('who').textContent='⚠️ Could not save'});
 }
 async function setTab(t){
-  tab=t;const my=++loadToken;
+  const isList=(t==='writing'||t==='reading');
+  view=t;
   document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
-  $('newSubject').placeholder='➕ New '+t+' subject';
   try{history.replaceState(null,'','#'+t)}catch(e){}
+  $('listWrap').hidden=!isList;
+  $('notesView').hidden=t!=='notes';
+  $('matView').hidden=t!=='materials';
+  if(t==='notes'){renderBoard();loadNotes();return}
+  if(t==='materials'){renderMats();loadMats();return}
+  tab=t;const my=++loadToken;
+  $('newSubject').placeholder='➕ New '+t+' subject';
   const arr=await load();
   if(my!==loadToken)return;
   data=arr;render();
 }
-async function enterApp(){show('app');await setTab(tab)}
+async function enterApp(){show('app');await setTab(view)}
 function logout(){
   me=null;data=[];
   try{sessionStorage.removeItem('study-user')}catch(e){}
@@ -344,13 +397,149 @@ function noteEl(n,admin){
   }
   return w;
 }
+function userNoteEl(n){
+  const li=document.createElement('li');
+  const b=document.createElement('b');b.textContent=n.title||'';li.append(b);
+  const lines=String(n.body||'').split('\n').map(x=>x.trim()).filter(Boolean);
+  if(lines.length){
+    const ul=document.createElement('ul');
+    lines.forEach(t=>{const x=document.createElement('li');x.textContent=t;ul.append(x)});
+    li.append(ul);
+  }
+  if(n.url&&/^https:\/\//i.test(n.url)){
+    const a=document.createElement('a');a.href=n.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Open link ↗';li.append(a);
+  }
+  return li;
+}
 function renderBoard(){
-  const l=$('boardList');l.replaceChildren();
-  $('board').hidden=!notes.length;
-  notes.forEach(n=>l.append(noteEl(n,false)));
+  const l=$('notesList');l.replaceChildren();
+  $('notesEmpty').hidden=notes.length>0;
+  notes.forEach(n=>l.append(userNoteEl(n)));
   const al=$('adminNotes');al.replaceChildren();
   notes.forEach(n=>al.append(noteEl(n,true)));
 }
+
+// ---------- materials (PDF stored in Firestore in chunks) ----------
+let mats=[],curPdf=null;
+async function loadMats(){
+  try{
+    const snap=await db.collection('materials').get();
+    mats=snap.docs.map(d=>Object.assign({id:d.id},d.data())).sort((a,b)=>(b.ts||0)-(a.ts||0));
+  }catch(e){mats=[]}
+  renderMats();
+}
+const fmtSize=b=>b>=1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';
+const fmtDate=ts=>{try{return new Date(ts).toLocaleDateString()}catch(e){return ''}};
+async function fetchPdf(m){
+  let str='';
+  for(let i=0;i<m.n;i++){
+    const s=await db.doc('materials/'+m.id+'/parts/'+i).get();
+    if(!s.exists)throw new Error('missing part');
+    str+=(s.data()||{}).d||'';
+  }
+  const bin=atob(str);const u=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  return u;
+}
+async function downloadPdf(m){
+  const bytes=await fetchPdf(m);
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+  const a=document.createElement('a');a.href=url;a.download=(m.title||'material')+'.pdf';
+  document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+let pdfjsP=null;
+function loadPdfJs(){
+  if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
+  if(!pdfjsP)pdfjsP=new Promise((res,rej)=>{
+    const sc=document.createElement('script');
+    sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    sc.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';res(window.pdfjsLib)};
+    sc.onerror=()=>rej(new Error('pdfjs'));
+    document.head.append(sc);
+  });
+  return pdfjsP;
+}
+async function viewPdf(m){
+  curPdf=m;
+  $('viewer').hidden=false;
+  $('vtitle').textContent=m.title||'PDF';
+  const body=$('vbody');body.replaceChildren();
+  const msg=document.createElement('div');msg.className='vmsg';msg.textContent='Loading…';body.append(msg);
+  try{
+    const bytes=await fetchPdf(m);
+    const lib=await loadPdfJs();
+    const pdf=await lib.getDocument({data:bytes}).promise;
+    body.replaceChildren();
+    const w=Math.max(200,body.clientWidth-16),dpr=Math.min(window.devicePixelRatio||1,2);
+    for(let i=1;i<=pdf.numPages;i++){
+      if($('viewer').hidden||curPdf!==m)return;
+      const page=await pdf.getPage(i);
+      const v0=page.getViewport({scale:1});
+      const v=page.getViewport({scale:(w/v0.width)*dpr});
+      const c=document.createElement('canvas');c.width=v.width;c.height=v.height;
+      body.append(c);
+      await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+    }
+  }catch(e){
+    body.replaceChildren();
+    msg.textContent='Could not show this PDF here. Tap Download instead.';
+    body.append(msg);
+  }
+}
+$('vclose').addEventListener('click',()=>{$('viewer').hidden=true;curPdf=null;$('vbody').replaceChildren()});
+$('vdl').addEventListener('click',async()=>{if(curPdf){try{await downloadPdf(curPdf)}catch(e){}}});
+function matCard(m,admin){
+  const w=document.createElement('div');w.className='mcard';
+  const b=document.createElement('b');b.textContent='📄 '+(m.title||'PDF');w.append(b);
+  const sm=document.createElement('small');sm.textContent=fmtSize(m.size||0)+' · '+fmtDate(m.ts);w.append(sm);
+  const mk=(label,cls,fn,twice)=>{
+    const x=document.createElement('button');x.type='button';x.textContent=label;if(cls)x.className=cls;
+    let armed=false;
+    x.addEventListener('click',async()=>{
+      if(twice&&!armed){armed=true;x.textContent='Sure?';setTimeout(()=>{armed=false;x.textContent=label},3000);return}
+      armed=false;x.textContent=label;
+      try{await fn()}catch(e){}
+    });
+    return x;
+  };
+  w.append(mk('View','',()=>viewPdf(m)));
+  w.append(mk('Download','',()=>downloadPdf(m)));
+  if(admin)w.append(mk('Delete','red',async()=>{
+    for(let i=0;i<(m.n||0);i++)await db.doc('materials/'+m.id+'/parts/'+i).delete();
+    await db.doc('materials/'+m.id).delete();
+    await loadMats();
+  },true));
+  return w;
+}
+function renderMats(){
+  const l=$('matList');l.replaceChildren();
+  $('matEmpty').hidden=mats.length>0;
+  mats.forEach(m=>l.append(matCard(m,false)));
+  const al=$('adminMats');al.replaceChildren();
+  mats.forEach(m=>al.append(matCard(m,true)));
+}
+$('addMat').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const f=$('mf').files[0],m=$('matMsg');m.className='msg';m.textContent='';
+  if(!f){m.textContent='Choose a PDF file first';return}
+  if(f.type!=='application/pdf'&&!/\.pdf$/i.test(f.name)){m.textContent='Only PDF files are allowed';return}
+  if(f.size>5*1024*1024){m.textContent='This PDF is bigger than 5 MB';return}
+  const title=$('mt').value.trim()||f.name.replace(/\.pdf$/i,'');
+  try{
+    m.textContent='Reading the file…';
+    const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(new Error('read'));r.readAsDataURL(f)});
+    const CH=900000,n=Math.ceil(b64.length/CH),id=uid()+uid();
+    for(let i=0;i<n;i++){
+      m.textContent='Uploading part '+(i+1)+' of '+n+'…';
+      await db.doc('materials/'+id+'/parts/'+i).set({d:b64.slice(i*CH,(i+1)*CH)});
+    }
+    await db.doc('materials/'+id).set({title,n,size:f.size,ts:Date.now()});
+    $('mt').value='';$('mf').value='';
+    m.className='msg ok';m.textContent='Uploaded. Every user can see it in Materials.';
+    await loadMats();
+  }catch(err){m.className='msg';m.textContent='Upload failed. Log in as admin again and check your internet.'}
+});
 async function openAdminAuth(){
   if(!db)return;
   $('aaMsg').textContent='';$('aau').value='';$('aap').value='';
@@ -378,14 +567,13 @@ $('adminAuthForm').addEventListener('submit',async e=>{
 });
 $('addNote').addEventListener('submit',async e=>{
   e.preventDefault();
-  const title=$('nt').value.trim(),body=$('nb').value.trim(),url=$('nu').value.trim(),m=$('noteMsg');
+  const title=$('nt').value.trim(),body=$('nb').value.trim(),m=$('noteMsg');
   m.className='msg';m.textContent='';
   if(!title){m.textContent='Please enter a title';return}
-  if(url&&!/^https:\/\//i.test(url)){m.textContent='Link must start with https://';return}
   try{
-    await db.collection('announcements').add({title,body,url,ts:Date.now()});
-    $('nt').value='';$('nb').value='';$('nu').value='';
-    m.className='msg ok';m.textContent='Posted. Every user can see it now.';
+    await db.collection('announcements').add({title,body,ts:Date.now()});
+    $('nt').value='';$('nb').value='';
+    m.className='msg ok';m.textContent='Posted. Every user sees it in Notes.';
     await loadNotes();
   }catch(err){m.textContent='Could not post (only the page owner can post)'}
 });
@@ -487,7 +675,7 @@ async function init(){
     $('who').textContent='Not connected';
     return;
   }
-  loadNotes();
+  loadNotes();loadMats();
   let saved=null;
   try{saved=sessionStorage.getItem('study-user')}catch(e){}
   if(saved){
