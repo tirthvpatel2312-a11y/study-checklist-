@@ -124,7 +124,7 @@
 <div id="adminAuthView" hidden>
   <form class="panel" id="adminAuthForm">
     <h2 id="aaTitle">🔐 Admin log in</h2>
-    <label for="aau">Admin username (admin)</label>
+    <label for="aau">Admin username</label>
     <input type="text" id="aau" autocomplete="off" autocapitalize="off">
     <label for="aap">Admin password</label>
     <input type="password" id="aap" autocomplete="off">
@@ -336,11 +336,15 @@ $('adminAuthForm').addEventListener('submit',async e=>{
   if(!u||!p){m.textContent='Enter username and password';return}
   try{
     await signInWithEmailAndPassword(auth,u+ADMIN_DOMAIN,p);
-    if(auth.currentUser&&auth.currentUser.email!=='admin'+ADMIN_DOMAIN){await dropAdmin();m.textContent='Wrong username or password';return}
+    if(auth.currentUser&&auth.currentUser.email!=='tirthpatel'+ADMIN_DOMAIN){await dropAdmin();m.textContent='Wrong username or password';return}
     isOwner=true;
     $('aap').value='';
     show('admin');listUsers();
-  }catch(err){m.textContent='Wrong username or password'}
+  }catch(err){
+    const c=(err&&err.code)||'';
+    if(c==='auth/invalid-credential'||c==='auth/wrong-password'||c==='auth/user-not-found'||c==='auth/invalid-email')m.textContent='Wrong username or password';
+    else m.textContent='Error: '+(c||String(err));
+  }
 });
 $('addNote').addEventListener('submit',async e=>{
   e.preventDefault();
