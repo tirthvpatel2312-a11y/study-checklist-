@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Study Checklist</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#f3f1ff;--card:#fff;--ink:#1f1d3a;--mute:#7a7798;--line:#ebe8fb;--ok:#16a34a;--danger:#e11d48;--shadow:0 6px 20px rgba(79,70,229,.10)}
+  @media (prefers-color-scheme:dark){:root{--bg:#0f0e1c;--card:#1a1930;--ink:#f0eefc;--mute:#a09dc4;--line:#2b2950;--ok:#4ade80;--danger:#fb7185;--shadow:0 6px 20px rgba(0,0,0,.35)}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 'Poppins',system-ui,sans-serif;padding:0 16px 40px;max-width:640px;margin-inline:auto;position:relative;overflow-x:hidden}
+  body::before,body::after{content:"";position:fixed;z-index:-1;border-radius:50%;filter:blur(60px);opacity:.35}
+  body::before{width:260px;height:260px;background:#a78bfa;top:-60px;right:-80px}
+  body::after{width:240px;height:240px;background:#f9a8d4;bottom:-60px;left:-80px}
+
+  .hero{margin:0 -16px 16px;padding:28px 20px 56px;color:#fff;background:linear-gradient(135deg,#6366f1,#8b5cf6 55%,#ec4899);border-radius:0 0 28px 28px;position:relative;overflow:hidden}
+  .hero::before{content:"✍️";position:absolute;right:14px;top:6px;font-size:84px;opacity:.18;transform:rotate(12deg)}
+  .hero::after{content:"✨";position:absolute;right:90px;bottom:14px;font-size:30px;opacity:.5}
+  h1{font-size:25px;margin:0 0 4px;font-weight:700}
+  .sub{font-size:13.5px;opacity:.92;max-width:430px}
+
+  .who{display:inline-block;margin-top:10px;font-size:12.5px;background:rgba(255,255,255,.22);padding:4px 12px;border-radius:99px}
+  .tabs{display:flex;gap:6px;background:var(--card);padding:5px;border-radius:16px;box-shadow:var(--shadow);margin:-40px 0 14px;position:relative}
+  .tab{flex:1;border:0;background:transparent;color:var(--mute);padding:11px 8px;border-radius:12px;font-weight:600;font-size:15px;transition:all .2s}
+  .tab.on{background:linear-gradient(135deg,#6366f1,#ec4899);color:#fff;box-shadow:0 4px 12px rgba(99,102,241,.4)}
+  .overall{background:var(--card);border-radius:18px;padding:14px 16px;margin:0 0 16px;box-shadow:var(--shadow);position:relative}
+  .ovtop{display:flex;justify-content:space-between;align-items:center;font-size:14px;font-weight:600}
+  .ovtop small{color:var(--mute);font-weight:500}
+  .bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:8px}
+  .bar>i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#6366f1,#ec4899);transition:width .4s ease}
+  .bar.full>i{background:linear-gradient(90deg,#22c55e,#a3e635)}
+
+  .addrow{display:flex;gap:8px;margin-bottom:16px}
+  input[type=text]{flex:1;min-width:0;padding:12px 14px;border:2px solid transparent;border-radius:14px;background:var(--card);color:var(--ink);font:inherit;font-size:15px;box-shadow:var(--shadow);outline:none;transition:border-color .2s}
+  input[type=text]:focus{border-color:#8b5cf6}
+  button{font:inherit;cursor:pointer}
+  .btn{background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;border:0;border-radius:14px;padding:0 18px;font-weight:600;box-shadow:0 4px 12px rgba(99,102,241,.4);transition:transform .15s}
+  .btn:active{transform:scale(.94)}
+
+  .card{--c:#6366f1;background:var(--card);border-radius:18px;margin-bottom:14px;overflow:hidden;box-shadow:var(--shadow);border-left:6px solid var(--c);animation:pop .3s ease both;position:relative}
+  .card:nth-child(5n+2){--c:#ec4899}.card:nth-child(5n+3){--c:#f59e0b}.card:nth-child(5n+4){--c:#10b981}.card:nth-child(5n+5){--c:#0ea5e9}
+  @keyframes pop{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+  .card.done{--c:var(--ok);background:linear-gradient(135deg,var(--card),rgba(34,197,94,.10))}
+  .head{display:flex;align-items:center;gap:10px;padding:14px 12px 10px 14px}
+  .head .t{flex:1;font-weight:600;font-size:17px;min-width:0;overflow-wrap:anywhere;cursor:pointer}
+  .card.done .head .t::after{content:" 🎉"}
+  .cnt{font-size:12px;font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);padding:3px 10px;border-radius:99px;white-space:nowrap}
+  .mini{height:5px;background:var(--line);margin:0 14px 10px;border-radius:99px;overflow:hidden}
+  .mini>i{display:block;height:100%;background:var(--c);border-radius:99px;transition:width .35s}
+  .icon{background:none;border:0;color:var(--mute);font-size:18px;padding:4px 7px;border-radius:8px;line-height:1}
+  .icon.del:hover{color:var(--danger)}
+  .chev{transition:transform .2s;font-size:22px}.open .chev{transform:rotate(90deg)}
+
+  input[type=checkbox]{appearance:none;-webkit-appearance:none;width:24px;height:24px;flex:none;margin:0;border:2px solid var(--c,#8b5cf6);border-radius:8px;background:transparent;display:grid;place-content:center;cursor:pointer;transition:all .15s}
+  input[type=checkbox]::before{content:"";width:12px;height:12px;transform:scale(0);transition:transform .15s;background:#fff;clip-path:polygon(14% 44%,0 65%,50% 100%,100% 16%,80% 0,43% 62%)}
+  input[type=checkbox]:checked{background:var(--c,#8b5cf6)}
+  input[type=checkbox]:checked::before{transform:scale(1)}
+  input[type=checkbox]:indeterminate{background:var(--c,#8b5cf6)}
+  input[type=checkbox]:indeterminate::before{transform:scale(1);clip-path:none;height:3px;border-radius:2px}
+
+  .body{padding:2px 14px 14px;background:color-mix(in srgb,var(--c) 5%,transparent)}
+  .topic{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line)}
+  .topic span{flex:1;overflow-wrap:anywhere;font-size:15px}
+  .topic.done span{color:var(--mute);text-decoration:line-through}
+  .addtopic{display:flex;gap:8px;margin-top:10px}
+  .addtopic input{padding:9px 12px;font-size:14px;box-shadow:none;border:1px solid var(--line)}
+  .addtopic .btn{padding:0 14px;font-size:13px;background:var(--c);box-shadow:none}
+
+  .empty{text-align:center;color:var(--mute);padding:34px 10px;background:var(--card);border-radius:18px;border:2px dashed var(--line)}
+  .empty b{display:block;font-size:40px;margin-bottom:6px}
+
+  .confetti{position:fixed;top:-30px;font-size:22px;pointer-events:none;z-index:50;animation:fall 1.8s ease-in forwards}
+  @keyframes fall{to{transform:translateY(105vh) rotate(540deg);opacity:.2}}
+[hidden]{display:none!important}
+  .panel{background:var(--card);border-radius:18px;padding:18px;box-shadow:var(--shadow);margin:-40px 0 16px;position:relative}
+  .panel h2{margin:0 0 12px;font-size:19px}
+  .panel label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px;font-weight:500}
+  .panel input[type=text],.panel input[type=password]{width:100%;padding:12px 14px;border:2px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;font-size:15px;outline:none;box-shadow:none}
+  .panel input:focus{border-color:#8b5cf6}
+  .panel .btn{width:100%;padding:13px;margin-top:16px;font-size:16px}
+  .msg{margin-top:10px;font-size:13.5px;min-height:18px;color:var(--danger)}
+  .msg.ok{color:var(--ok)}
+  .hbtn{background:rgba(255,255,255,.22);color:#fff;border:0;border-radius:99px;padding:4px 12px;font-size:12.5px;margin:10px 0 0 6px}
+  .urow{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px dashed var(--line)}
+  .urow b{flex:1;overflow-wrap:anywhere}
+  .urow{flex-wrap:wrap}
+  .urow b{flex-basis:100%}
+  .urow button{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px}
+  .urow button.red{color:var(--danger)}
+  .tabs{margin-top:-40px}
+  .board{margin:0 0 16px;border-left:6px solid #f59e0b}
+  .note{padding:10px 0;border-bottom:1px dashed var(--line)}
+  .note:last-child{border-bottom:0}
+  .note .nb{white-space:pre-wrap;font-size:14.5px;margin-top:4px;overflow-wrap:anywhere}
+  .note a{display:inline-block;margin-top:6px;color:var(--acc);font-weight:600;font-size:14px;text-decoration:none}
+  .note button{margin-top:6px;margin-left:10px;background:var(--bg);color:var(--danger);border:1px solid var(--line);border-radius:10px;padding:4px 10px;font-size:12.5px}
+  textarea.ta{width:100%;min-height:80px;padding:12px 14px;border:2px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;font-size:15px;outline:none;resize:vertical}
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+  .brand h1{margin:0}
+  #logo{font-size:30px;line-height:1;flex:none;user-select:none;-webkit-user-select:none;cursor:default;-webkit-tap-highlight-color:transparent}
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="brand"><div id="logo" role="img" aria-label="logo">🎓</div><h1>My Study Checklist</h1></div>
+  <div class="sub">Add a subject, add its topics, tick them off. When every topic is done, the main subject ticks itself!</div>
+  <span class="who" id="who">Loading…</span><button class="hbtn" id="logoutBtn" hidden>Log out</button><button class="hbtn" id="backAdminBtn" hidden>← Back to Admin</button>
+</div>
+
+<div id="loginView" hidden>
+  <form class="panel" id="loginForm">
+    <h2>🔑 Log in</h2>
+    <label for="lu">Username</label>
+    <input type="text" id="lu" autocomplete="username" autocapitalize="off">
+    <label for="lp">Password</label>
+    <input type="password" id="lp" autocomplete="current-password">
+    <button class="btn" type="submit">Log in</button>
+    <div class="msg" id="loginMsg"></div>
+  </form>
+</div>
+
+<div id="adminAuthView" hidden>
+  <form class="panel" id="adminAuthForm">
+    <h2 id="aaTitle">🔐 Admin log in</h2>
+    <label for="aau">Admin username (admin)</label>
+    <input type="text" id="aau" autocomplete="off" autocapitalize="off">
+    <label for="aap">Admin password</label>
+    <input type="password" id="aap" autocomplete="off">
+    <button class="btn" type="submit" id="aaBtn">Log in</button>
+    <div class="msg" id="aaMsg"></div>
+    <button class="btn" type="button" id="aaBack" style="background:var(--bg);color:var(--ink);box-shadow:none;border:1px solid var(--line)">← Back</button>
+  </form>
+</div>
+
+<div id="adminView" hidden>
+  <div class="panel">
+    <h2>🔐 Admin: users</h2>
+    <form id="addUser">
+      <label for="au">New username (letters, numbers, - _)</label>
+      <input type="text" id="au" autocomplete="off" autocapitalize="off">
+      <label for="ap">Password</label>
+      <input type="text" id="ap" autocomplete="off">
+      <button class="btn" type="submit">Add / update user</button>
+    </form>
+    <div class="msg" id="adminMsg"></div>
+    <div id="userList"></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+    <h2>📢 Post a note / material</h2>
+    <form id="addNote">
+      <label for="nt">Title</label>
+      <input type="text" id="nt" autocomplete="off">
+      <label for="nb">Note or rule (optional)</label>
+      <textarea class="ta" id="nb"></textarea>
+      <label for="nu">Material link starting with https:// (optional)</label>
+      <input type="text" id="nu" autocomplete="off" autocapitalize="off">
+      <button class="btn" type="submit">Post to all users</button>
+    </form>
+    <div class="msg" id="noteMsg"></div>
+    <div id="adminNotes"></div>
+    <button class="btn" id="adminBack" style="background:var(--bg);color:var(--ink);box-shadow:none;border:1px solid var(--line)">← Back</button>
+  </div>
+</div>
+
+<div id="appView" hidden>
+<div class="tabs">
+  <button class="tab on" data-tab="writing">✍️ Writing</button>
+  <button class="tab" data-tab="reading">📖 Reading</button>
+</div>
+
+<div class="panel board" id="board" hidden>
+  <h2>📢 Notes &amp; Material</h2>
+  <div id="boardList"></div>
+</div>
+
+<div class="overall">
+  <div class="ovtop"><span id="ovtext">Overall progress</span><small id="ovpct"></small></div>
+  <div class="bar" id="ovbar"><i></i></div>
+</div>
+
+<form class="addrow" id="addSubject">
+  <input type="text" id="newSubject" placeholder="➕ New subject (e.g. Maths)" autocomplete="off">
+  <button class="btn" type="submit">Add</button>
+</form>
+
+<div id="list"></div>
+
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getAuth, signInAnonymously, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import { getFirestore, doc as fsDoc, getDoc, setDoc, deleteDoc, collection as fsCol, getDocs, addDoc } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAlxpVqnSua8FNlcTPjecYcuL1g98vn9u8",
+  authDomain: "my-study-checklist.firebaseapp.com",
+  projectId: "my-study-checklist",
+  storageBucket: "my-study-checklist.firebasestorage.app",
+  messagingSenderId: "976870279380",
+  appId: "1:976870279380:web:0f6d50ece18bdc773f1341",
+  measurementId: "G-9KWH78KBKF"
+};
+const fbApp = initializeApp(firebaseConfig);
+const auth = getAuth(fbApp);
+const fdb = getFirestore(fbApp);
+const ADMIN_DOMAIN = "@study.local";
+const dbx = {
+  doc: p => ({
+    get: async () => { const s = await getDoc(fsDoc(fdb, p)); return { exists: s.exists(), id: s.id, data: () => s.data() }; },
+    set: d => setDoc(fsDoc(fdb, p), d),
+    delete: () => deleteDoc(fsDoc(fdb, p))
+  }),
+  collection: p => ({
+    get: async () => { const s = await getDocs(fsCol(fdb, p)); return { docs: s.docs.map(d => ({ id: d.id, data: () => d.data() })) }; },
+    add: d => addDoc(fsCol(fdb, p), d)
+  })
+};
+async function dropAdmin(){
+  try{ if(auth.currentUser && !auth.currentUser.isAnonymous) await signOut(auth); }catch(e){}
+  try{ if(!auth.currentUser) await signInAnonymously(auth); }catch(e){}
+}
+let tab='writing',data=[],db=null,me=null,isOwner=false,saveQ=Promise.resolve(),loadToken=0;
+try{const h=location.hash.slice(1);if(h==='writing'||h==='reading')tab=h}catch(e){}
+const $=id=>document.getElementById(id);
+const enc=new TextEncoder();
+const b64=u=>btoa(String.fromCharCode(...u));
+const unb64=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
+async function hashPw(pw,salt){
+  const key=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:unb64(salt),iterations:100000,hash:'SHA-256'},key,256);
+  return b64(new Uint8Array(bits));
+}
+const okName=n=>/^[a-z0-9_-]{2,30}$/.test(n);
+function show(v){
+  ['loginView','adminAuthView','adminView','appView'].forEach(x=>$(x).hidden=(x!==v+'View'));
+  $('logoutBtn').hidden=!me||adminMode;
+  $('backAdminBtn').hidden=!(me&&adminMode);
+  $('who').textContent=me?(adminMode?'👁 Admin viewing: '+me:'👤 '+me):(v.startsWith('admin')?'🔐 Admin':'Please log in');
+}
+const docRef=t=>db.doc('progress/'+me+'/lists/'+t);
+async function load(){
+  try{
+    const snap=await docRef(tab).get();
+    if(snap.exists){const a=JSON.parse((snap.data()||{}).json||'[]');return Array.isArray(a)?a:[]}
+  }catch(e){}
+  return [];
+}
+function save(){
+  if(!db||!me)return;
+  const t=tab,u=me,j=JSON.stringify(data);
+  saveQ=saveQ.then(()=>db.doc('progress/'+u+'/lists/'+t).set({json:j})).catch(()=>{$('who').textContent='⚠️ Could not save'});
+}
+async function setTab(t){
+  tab=t;const my=++loadToken;
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+  $('newSubject').placeholder='➕ New '+t+' subject';
+  try{history.replaceState(null,'','#'+t)}catch(e){}
+  const arr=await load();
+  if(my!==loadToken)return;
+  data=arr;render();
+}
+async function enterApp(){show('app');await setTab(tab)}
+function logout(){
+  me=null;data=[];
+  try{sessionStorage.removeItem('study-user')}catch(e){}
+  show('login');
+}
+async function tryLogin(u,p){
+  const snap=await db.doc('accounts/'+u).get();
+  if(!snap.exists)return false;
+  const d=snap.data()||{};
+  if(!d.salt||!d.hash)return false;
+  return (await hashPw(p,d.salt))===d.hash;
+}
+$('loginForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const u=$('lu').value.trim().toLowerCase(),p=$('lp').value;
+  const m=$('loginMsg');m.textContent='';
+  if(!u||!p){m.textContent='Enter username and password';return}
+  try{
+    if(await tryLogin(u,p)){
+      me=u;$('lp').value='';
+      try{sessionStorage.setItem('study-user',u)}catch(e){}
+      await enterApp();
+    }else m.textContent='Wrong username or password';
+  }catch(err){m.textContent='Could not log in. Try again.'}
+});
+$('logoutBtn').addEventListener('click',logout);
+$('backAdminBtn').addEventListener('click',()=>{me=null;adminMode=false;data=[];show('admin');listUsers()});
+let adminSetup=false,adminMode=false,notes=[];
+async function loadNotes(){
+  try{
+    const snap=await db.collection('announcements').get();
+    notes=snap.docs.map(d=>Object.assign({id:d.id},d.data())).sort((a,b)=>(b.ts||0)-(a.ts||0));
+  }catch(e){notes=[]}
+  renderBoard();
+}
+function noteEl(n,admin){
+  const w=document.createElement('div');w.className='note';
+  const h=document.createElement('b');h.textContent=(n.url?'📎 ':'📝 ')+(n.title||'');w.append(h);
+  if(n.body){const p=document.createElement('div');p.className='nb';p.textContent=n.body;w.append(p)}
+  if(n.url&&/^https:\/\//i.test(n.url)){
+    const a=document.createElement('a');a.href=n.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Open material ↗';w.append(a);
+  }
+  if(admin){
+    const b=document.createElement('button');b.textContent='Delete';let armed=false;
+    b.addEventListener('click',async()=>{
+      if(!armed){armed=true;b.textContent='Sure?';setTimeout(()=>{armed=false;b.textContent='Delete'},3000);return}
+      try{await db.doc('announcements/'+n.id).delete();await loadNotes()}catch(e){$('noteMsg').className='msg';$('noteMsg').textContent='Could not delete'}
+    });
+    w.append(b);
+  }
+  return w;
+}
+function renderBoard(){
+  const l=$('boardList');l.replaceChildren();
+  $('board').hidden=!notes.length;
+  notes.forEach(n=>l.append(noteEl(n,false)));
+  const al=$('adminNotes');al.replaceChildren();
+  notes.forEach(n=>al.append(noteEl(n,true)));
+}
+async function openAdminAuth(){
+  if(!db)return;
+  $('aaMsg').textContent='';$('aau').value='';$('aap').value='';
+  $('aaTitle').textContent='🔐 Admin log in';
+  $('aaBtn').textContent='Log in';
+  show('adminAuth');
+}
+$('aaBack').addEventListener('click',async()=>{await dropAdmin();me?enterApp():show('login')});
+$('adminAuthForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const u=$('aau').value.trim().toLowerCase(),p=$('aap').value,m=$('aaMsg');
+  m.className='msg';m.textContent='';
+  if(!u||!p){m.textContent='Enter username and password';return}
+  try{
+    await signInWithEmailAndPassword(auth,u+ADMIN_DOMAIN,p);
+    if(auth.currentUser&&auth.currentUser.email!=='admin'+ADMIN_DOMAIN){await dropAdmin();m.textContent='Wrong username or password';return}
+    isOwner=true;
+    $('aap').value='';
+    show('admin');listUsers();
+  }catch(err){m.textContent='Wrong username or password'}
+});
+$('addNote').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const title=$('nt').value.trim(),body=$('nb').value.trim(),url=$('nu').value.trim(),m=$('noteMsg');
+  m.className='msg';m.textContent='';
+  if(!title){m.textContent='Please enter a title';return}
+  if(url&&!/^https:\/\//i.test(url)){m.textContent='Link must start with https://';return}
+  try{
+    await db.collection('announcements').add({title,body,url,ts:Date.now()});
+    $('nt').value='';$('nb').value='';$('nu').value='';
+    m.className='msg ok';m.textContent='Posted. Every user can see it now.';
+    await loadNotes();
+  }catch(err){m.textContent='Could not post (only the page owner can post)'}
+});
+let taps=0,tapT=null;
+$('logo').addEventListener('click',()=>{
+  taps++;clearTimeout(tapT);tapT=setTimeout(()=>{taps=0},1500);
+  if(taps>=5){taps=0;openAdminAuth()}
+});
+$('adminBack').addEventListener('click',async()=>{await dropAdmin();isOwner=false;me?enterApp():show('login')});
+
+async function listUsers(){
+  const box=$('userList');box.replaceChildren();
+  try{
+    const snap=await db.collection('accounts').get();
+    snap.docs.forEach(d=>{
+      const row=document.createElement('div');row.className='urow';
+      const nm=document.createElement('b');nm.textContent=d.id;
+      const say=(t,ok)=>{$('adminMsg').className='msg'+(ok?' ok':'');$('adminMsg').textContent=t};
+      const mk=(label,cls,fn,twice)=>{
+        const b=document.createElement('button');b.textContent=label;if(cls)b.className=cls;
+        let armed=false;
+        b.addEventListener('click',async()=>{
+          if(twice&&!armed){armed=true;b.textContent='Sure?';setTimeout(()=>{armed=false;b.textContent=label},3000);return}
+          armed=false;b.textContent=label;
+          try{await fn()}catch(e){say('Could not do that')}
+        });
+        return b;
+      };
+      const wipe=()=>Promise.all(['writing','reading'].map(t=>db.doc('progress/'+d.id+'/lists/'+t).delete()));
+      row.append(nm,
+        mk('Open','',async()=>{me=d.id;adminMode=true;await enterApp()}),
+        mk('Password','',async()=>{$('au').value=d.id;$('ap').value='';$('ap').focus();say('Type a new password for '+d.id+' and press Add / update user',true)}),
+        mk('Clear','red',async()=>{await wipe();say('Cleared all data of '+d.id,true)},true),
+        mk('Delete','red',async()=>{await wipe();await db.doc('accounts/'+d.id).delete();say('Deleted '+d.id,true);listUsers()},true));
+      box.append(row);
+    });
+    if(!snap.docs.length){const p=document.createElement('div');p.className='msg';p.style.color='var(--mute)';p.textContent='No users yet.';box.append(p)}
+  }catch(e){}
+}
+$('addUser').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const u=$('au').value.trim().toLowerCase(),p=$('ap').value;
+  const m=$('adminMsg');m.className='msg';
+  if(!okName(u)){m.textContent='Username: 2-30 letters, numbers, - or _';return}
+  if(p.length<4){m.textContent='Password must be at least 4 characters';return}
+  try{
+    const salt=b64(crypto.getRandomValues(new Uint8Array(16)));
+    const hash=await hashPw(p,salt);
+    await db.doc('accounts/'+u).set({salt,hash});
+    m.className='msg ok';m.textContent='Saved user '+u;
+    $('au').value='';$('ap').value='';listUsers();
+  }catch(err){m.textContent='Could not save (only the page owner can add users)'}
+});
+
+async function init(){
+  try{
+    if(!auth.currentUser)await signInAnonymously(auth);
+    db=dbx;
+  }catch(e){}
+  if(!db||!auth.currentUser){
+    show('login');
+    $('loginMsg').textContent='Could not connect. Check your internet and reload.';
+    $('who').textContent='Not connected';
+    return;
+  }
+  loadNotes();
+  let saved=null;
+  try{saved=sessionStorage.getItem('study-user')}catch(e){}
+  if(saved){
+    try{const s=await db.doc('accounts/'+saved).get();if(s.exists){me=saved;await enterApp();return}}catch(e){}
+  }
+  show('login');
+}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const isDone=s=>s.topics.length?s.topics.every(t=>t.done):!!s.done;
+
+function confetti(){
+  const pieces=['🎉','✨','⭐','🎊','💜','🌟'];
+  for(let i=0;i<26;i++){
+    const n=document.createElement('div');
+    n.className='confetti';
+    n.textContent=pieces[i%pieces.length];
+    n.style.left=Math.random()*100+'vw';
+    n.style.animationDelay=Math.random()*.5+'s';
+    n.style.fontSize=(16+Math.random()*16)+'px';
+    document.body.append(n);
+    setTimeout(()=>n.remove(),2600);
+  }
+}
+// run a change, celebrate if any subject newly became complete
+function change(fn){
+  const before=new Set(data.filter(isDone).map(s=>s.id));
+  fn();
+  const won=data.some(s=>isDone(s)&&!before.has(s.id));
+  save();render();
+  if(won)confetti();
+}
+
+function el(tag,props={},...kids){
+  const n=document.createElement(tag);
+  for(const k in props){
+    if(k==='class')n.className=props[k];
+    else if(k.startsWith('on'))n.addEventListener(k.slice(2),props[k]);
+    else n[k]=props[k];
+  }
+  kids.forEach(c=>n.append(c));
+  return n;
+}
+
+function render(){
+  const list=document.getElementById('list');
+  list.replaceChildren();
+  if(!data.length)list.append(el('div',{class:'empty'},el('b',{},'🌱'),'No subjects yet. Add your first one above!'));
+  data.forEach(s=>{
+    const done=isDone(s);
+    const doneCount=s.topics.filter(t=>t.done).length;
+    const pct=s.topics.length?Math.round(doneCount/s.topics.length*100):(done?100:0);
+    const main=el('input',{type:'checkbox',checked:done,
+      onchange:e=>change(()=>{
+        if(s.topics.length)s.topics.forEach(t=>t.done=e.target.checked);
+        else s.done=e.target.checked;
+      })});
+    main.indeterminate=!done&&doneCount>0;
+    const head=el('div',{class:'head'},
+      main,
+      el('div',{class:'t',onclick:()=>{s.open=!s.open;save();render()}},s.name),
+      el('span',{class:'cnt'},s.topics.length?`${doneCount}/${s.topics.length}`:'no topics'),
+      el('button',{class:'icon chev',title:'Open/close',onclick:()=>{s.open=!s.open;save();render()}},'›'),
+      el('button',{class:'icon del',title:'Delete subject',onclick:()=>{data=data.filter(x=>x!==s);save();render()}},'🗑')
+    );
+    const mini=el('div',{class:'mini'},el('i',{style:'width:'+pct+'%'}));
+    const card=el('div',{class:'card'+(done?' done':'')+(s.open?' open':'')},head,mini);
+    if(s.open){
+      const body=el('div',{class:'body'});
+      s.topics.forEach(t=>{
+        body.append(el('div',{class:'topic'+(t.done?' done':'')},
+          el('input',{type:'checkbox',checked:t.done,onchange:e=>change(()=>{t.done=e.target.checked})}),
+          el('span',{},t.name),
+          el('button',{class:'icon del',title:'Delete topic',onclick:()=>{s.topics=s.topics.filter(x=>x!==t);save();render()}},'✕')
+        ));
+      });
+      const inp=el('input',{type:'text',placeholder:'Add topic…',autocomplete:'off'});
+      inp.dataset.sid=s.id;
+      body.append(el('form',{class:'addtopic',onsubmit:e=>{
+        e.preventDefault();
+        const v=inp.value.trim();if(!v)return;
+        s.topics.push({id:uid(),name:v,done:false});
+        save();render();
+        const again=document.querySelector('[data-sid="'+s.id+'"]');
+        if(again)again.focus();
+      }},inp,el('button',{class:'btn',type:'submit'},'+ Topic')));
+      card.append(body);
+    }
+    list.append(card);
+  });
+
+  const total=data.length,dn=data.filter(isDone).length;
+  const pct=total?Math.round(dn/total*100):0;
+  document.getElementById('ovtext').textContent=total?`${dn} of ${total} subjects complete`:'Overall progress';
+  document.getElementById('ovpct').textContent=total?pct+'%':'';
+  const bar=document.getElementById('ovbar');
+  bar.firstElementChild.style.width=pct+'%';
+  bar.classList.toggle('full',total>0&&dn===total);
+}
+
+document.getElementById('addSubject').addEventListener('submit',e=>{
+  e.preventDefault();
+  const i=document.getElementById('newSubject');
+  const v=i.value.trim();if(!v)return;
+  data.push({id:uid(),name:v,done:false,open:true,topics:[]});
+  i.value='';save();render();
+});
+init();
+</script>
+</body>
+</html>
