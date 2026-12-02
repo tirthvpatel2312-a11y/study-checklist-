@@ -145,7 +145,9 @@
 
 <div id="adminView" hidden>
   <div class="panel">
-    <h2>🔐 Admin: users</h2>
+    <h2>🔐 Admin</h2>
+    <button class="btn" type="button" id="editAllBtn" style="margin:0 0 18px">✏️ Edit subjects (all users)</button>
+    <h2>👥 Users</h2>
     <form id="addUser">
       <label for="au">New username (letters, numbers, - _)</label>
       <input type="text" id="au" autocomplete="off" autocapitalize="off">
@@ -250,29 +252,21 @@ function show(v){
   ['loginView','adminAuthView','adminView','appView'].forEach(x=>$(x).hidden=(x!==v+'View'));
   $('logoutBtn').hidden=!me||adminMode;
   $('backAdminBtn').hidden=!(me&&adminMode);
-  $('who').textContent=me?(adminMode?'👁 Admin viewing: '+me:'👤 '+me):(v.startsWith('admin')?'🔐 Admin':'Please log in');
+  $('who').textContent=me?(editAll?'✏️ Editing subjects for ALL users':adminMode?'👁 Admin viewing: '+me:'👤 '+me):(v.startsWith('admin')?'🔐 Admin':'Please log in');
 }
 function compose(plan,prog){
   const ticks=(prog&&prog.ticks)||{};
   return plan.map(s=>({id:s.id,name:s.name,open:true,done:!!ticks[s.id],
     topics:(s.topics||[]).map(t=>({id:t.id,name:t.name,done:!!ticks[t.id]}))}));
 }
+const planPath=t=>'plans/all/lists/'+t;
 async function readPair(u,t){
-  const [p,g]=await Promise.all([db.doc('plans/'+u+'/lists/'+t).get(),db.doc('progress/'+u+'/lists/'+t).get()]);
-  let plan=[],prog=g.exists?g.data():null;
+  const [p,g]=await Promise.all([db.doc(planPath(t)).get(),db.doc('progress/'+u+'/lists/'+t).get()]);
+  let plan=[];
   if(p.exists){
     try{const a=JSON.parse((p.data()||{}).json||'[]');if(Array.isArray(a))plan=a}catch(e){}
-  }else if(prog&&prog.json){
-    try{
-      const a=JSON.parse(prog.json);
-      if(Array.isArray(a)){
-        plan=a;const ticks={};
-        a.forEach(x=>{if(x.done&&!(x.topics||[]).length)ticks[x.id]=true;(x.topics||[]).forEach(y=>{if(y.done)ticks[y.id]=true})});
-        prog={ticks};
-      }
-    }catch(e){}
   }
-  return compose(plan,prog);
+  return compose(plan,g.exists?g.data():null);
 }
 async function load(){
   try{return await readPair(me,tab)}catch(e){return []}
@@ -284,8 +278,8 @@ function save(structure){
   data.forEach(s=>{if(!s.topics.length&&s.done)ticks[s.id]=true;s.topics.forEach(x=>{if(x.done)ticks[x.id]=true})});
   const plan=JSON.stringify(data.map(s=>({id:s.id,name:s.name,topics:s.topics.map(x=>({id:x.id,name:x.name}))})));
   saveQ=saveQ.then(async()=>{
-    await db.doc('progress/'+u+'/lists/'+t).set({ticks});
-    if(structure&&adminMode)await db.doc('plans/'+u+'/lists/'+t).set({json:plan});
+    if(structure&&adminMode)await db.doc(planPath(t)).set({json:plan});
+    if(!editAll)await db.doc('progress/'+u+'/lists/'+t).set({ticks});
   }).catch(()=>{$('who').textContent='⚠️ Could not save'});
 }
 async function setTab(t){
@@ -324,8 +318,8 @@ $('loginForm').addEventListener('submit',async e=>{
   }catch(err){m.textContent='Could not log in. Try again.'}
 });
 $('logoutBtn').addEventListener('click',logout);
-$('backAdminBtn').addEventListener('click',()=>{me=null;adminMode=false;data=[];show('admin');listUsers()});
-let adminSetup=false,adminMode=false,notes=[];
+$('backAdminBtn').addEventListener('click',()=>{me=null;adminMode=false;editAll=false;data=[];show('admin');listUsers()});
+let adminSetup=false,adminMode=false,editAll=false,notes=[];
 async function loadNotes(){
   try{
     const snap=await db.collection('announcements').get();
@@ -420,11 +414,11 @@ async function listUsers(){
         });
         return b;
       };
-      const wipe=()=>Promise.all(['writing','reading'].flatMap(t=>[db.doc('progress/'+d.id+'/lists/'+t).delete(),db.doc('plans/'+d.id+'/lists/'+t).delete()]));
+      const wipe=()=>Promise.all(['writing','reading'].map(t=>db.doc('progress/'+d.id+'/lists/'+t).delete()));
       row.append(nm,
-        mk('Open','',async()=>{me=d.id;adminMode=true;await enterApp()}),
+        mk('Open','',async()=>{me=d.id;adminMode=true;editAll=false;await enterApp()}),
         mk('Password','',async()=>{$('au').value=d.id;$('ap').value='';$('ap').focus();say('Type a new password for '+d.id+' and press Add / update user',true)}),
-        mk('Clear','red',async()=>{await wipe();say('Cleared all subjects and progress of '+d.id,true)},true),
+        mk('Clear','red',async()=>{await wipe();say('Cleared all ticks of '+d.id,true)},true),
         mk('Delete','red',async()=>{await wipe();await db.doc('accounts/'+d.id).delete();say('Deleted '+d.id,true);listUsers()},true));
       box.append(row);
     });
@@ -466,11 +460,12 @@ async function loadProgress(){
   }catch(e){box.append(mutedP('Could not load progress'))}
 }
 $('refreshProg').addEventListener('click',loadProgress);
+$('editAllBtn').addEventListener('click',async()=>{me='all-users';adminMode=true;editAll=true;await enterApp()});
 $('addUser').addEventListener('submit',async e=>{
   e.preventDefault();
   const u=$('au').value.trim().toLowerCase(),p=$('ap').value;
   const m=$('adminMsg');m.className='msg';
-  if(!okName(u)){m.textContent='Username: 2-30 letters, numbers, - or _';return}
+  if(!okName(u)||u==='all-users'){m.textContent='Username: 2-30 letters, numbers, - or _';return}
   if(p.length<4){m.textContent='Password must be at least 4 characters';return}
   try{
     const salt=b64(crypto.getRandomValues(new Uint8Array(16)));
@@ -546,7 +541,7 @@ function render(){
     const done=isDone(s);
     const doneCount=s.topics.filter(t=>t.done).length;
     const pct=s.topics.length?Math.round(doneCount/s.topics.length*100):(done?100:0);
-    const main=el('input',{type:'checkbox',checked:done,
+    const main=el('input',{type:'checkbox',checked:done,disabled:editAll,
       onchange:e=>change(()=>{
         if(s.topics.length)s.topics.forEach(t=>t.done=e.target.checked);
         else s.done=e.target.checked;
@@ -565,7 +560,7 @@ function render(){
       const body=el('div',{class:'body'});
       s.topics.forEach(t=>{
         body.append(el('div',{class:'topic'+(t.done?' done':'')},
-          el('input',{type:'checkbox',checked:t.done,onchange:e=>change(()=>{t.done=e.target.checked})}),
+          el('input',{type:'checkbox',checked:t.done,disabled:editAll,onchange:e=>change(()=>{t.done=e.target.checked})}),
           el('span',{},t.name),
           adminMode?el('button',{class:'icon del',title:'Delete topic',onclick:()=>{s.topics=s.topics.filter(x=>x!==t);save(true);render()}},'✕'):''
         ));
