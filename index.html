@@ -108,7 +108,10 @@
   .pbar>i{display:block;height:100%;background:#8b5cf6;border-radius:99px}
   .pbar.full>i{background:var(--ok)}
   .pmute{font-size:13px;color:var(--mute)}
-  .tab{font-size:12.5px;padding:10px 2px}
+  .tabs{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .tab{flex:1 0 auto;white-space:nowrap;font-size:13px;padding:10px 12px}
+  .panel .addrow input[type=text]{width:auto;flex:1}
+  .panel .addrow .btn{width:auto;margin-top:0;padding:0 18px}
   .page{margin:0 0 16px}
   .nlist{margin:6px 0 0;padding-left:22px}
   .nlist>li{margin:12px 0;font-size:16px}
@@ -209,11 +212,16 @@
 </div>
 
 <div id="appView" hidden>
-<div class="tabs">
-  <button class="tab on" data-tab="writing">✍️ Writing</button>
-  <button class="tab" data-tab="reading">📖 Reading</button>
-  <button class="tab" data-tab="notes">📝 Notes</button>
-  <button class="tab" data-tab="materials">📎 Materials</button>
+<div class="tabs" id="tabsBar"></div>
+
+<div class="panel page" id="pageAdmin" hidden>
+  <h2>🧩 Pages for this user only</h2>
+  <form class="addrow" id="addPageForm" style="margin-bottom:8px">
+    <input type="text" id="newPageName" placeholder="New page name (e.g. Checking)" autocomplete="off">
+    <button class="btn" type="submit">Add</button>
+  </form>
+  <button class="btn" id="delPageBtn" type="button" hidden style="background:var(--bg);color:var(--danger);box-shadow:none;border:1px solid var(--line);margin-top:0">🗑 Remove this page</button>
+  <div class="msg" id="pageMsg"></div>
 </div>
 
 <div class="panel page" id="notesView" hidden>
@@ -283,7 +291,7 @@ async function dropAdmin(){
   try{ if(!auth.currentUser) await signInAnonymously(auth); }catch(e){}
 }
 let tab='writing',view='writing',data=[],db=null,me=null,isOwner=false,saveQ=Promise.resolve(),loadToken=0;
-try{const h=location.hash.slice(1);if(['writing','reading','notes','materials'].includes(h)){view=h;if(h==='writing'||h==='reading')tab=h}}catch(e){}
+try{const h=location.hash.slice(1);if(/^[a-z0-9]{2,40}$/.test(h)){view=h;if(h!=='notes'&&h!=='materials')tab=h}}catch(e){}
 const $=id=>document.getElementById(id);
 const enc=new TextEncoder();
 const b64=u=>btoa(String.fromCharCode(...u));
@@ -305,9 +313,20 @@ function compose(plan,prog){
   return plan.map(s=>({id:s.id,name:s.name,open:true,done:!!ticks[s.id],
     topics:(s.topics||[]).map(t=>({id:t.id,name:t.name,done:!!ticks[t.id]}))}));
 }
-const planPath=t=>'plans/all/lists/'+t;
+const DEFAULT_PAGES=[{id:'writing',name:'✍️ Writing'},{id:'reading',name:'📖 Reading'}];
+let customPages=[];
+const isDefaultId=id=>id==='writing'||id==='reading';
+const isListId=id=>isDefaultId(id)||customPages.some(p=>p.id===id);
+const planPath=(t,u)=>isDefaultId(t)?'plans/all/lists/'+t:'plans/'+u+'/lists/'+t;
+async function getCustomPages(u){
+  try{
+    const s=await db.doc('userpages/'+u).get();
+    if(s.exists){const a=JSON.parse((s.data()||{}).json||'[]');if(Array.isArray(a))return a.filter(p=>p&&p.id&&p.name)}
+  }catch(e){}
+  return [];
+}
 async function readPair(u,t){
-  const [p,g]=await Promise.all([db.doc(planPath(t)).get(),db.doc('progress/'+u+'/lists/'+t).get()]);
+  const [p,g]=await Promise.all([db.doc(planPath(t,u)).get(),db.doc('progress/'+u+'/lists/'+t).get()]);
   let plan=[];
   if(p.exists){
     try{const a=JSON.parse((p.data()||{}).json||'[]');if(Array.isArray(a))plan=a}catch(e){}
@@ -324,14 +343,28 @@ function save(structure){
   data.forEach(s=>{if(!s.topics.length&&s.done)ticks[s.id]=true;s.topics.forEach(x=>{if(x.done)ticks[x.id]=true})});
   const plan=JSON.stringify(data.map(s=>({id:s.id,name:s.name,topics:s.topics.map(x=>({id:x.id,name:x.name}))})));
   saveQ=saveQ.then(async()=>{
-    if(structure&&adminMode)await db.doc(planPath(t)).set({json:plan});
+    if(structure&&adminMode)await db.doc(planPath(t,u)).set({json:plan});
     if(!editAll)await db.doc('progress/'+u+'/lists/'+t).set({ticks});
   }).catch(()=>{$('who').textContent='⚠️ Could not save'});
 }
+function renderTabs(){
+  const box=$('tabsBar');box.replaceChildren();
+  const items=[...DEFAULT_PAGES,...customPages.map(p=>({id:p.id,name:'📄 '+p.name})),{id:'notes',name:'📝 Notes'},{id:'materials',name:'📎 Materials'}];
+  items.forEach(it=>{
+    const b=document.createElement('button');b.type='button';
+    b.className='tab'+(it.id===view?' on':'');b.dataset.tab=it.id;b.textContent=it.name;
+    b.addEventListener('click',()=>setTab(it.id));
+    box.append(b);
+  });
+  const manage=adminMode&&!editAll;
+  $('pageAdmin').hidden=!manage;
+  $('delPageBtn').hidden=!(manage&&customPages.some(p=>p.id===view));
+}
 async function setTab(t){
-  const isList=(t==='writing'||t==='reading');
+  if(!(t==='notes'||t==='materials'||isListId(t)))t='writing';
+  const isList=isListId(t);
   view=t;
-  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+  renderTabs();
   try{history.replaceState(null,'','#'+t)}catch(e){}
   $('listWrap').hidden=!isList;
   $('notesView').hidden=t!=='notes';
@@ -339,12 +372,41 @@ async function setTab(t){
   if(t==='notes'){renderBoard();loadNotes();return}
   if(t==='materials'){renderMats();loadMats();return}
   tab=t;const my=++loadToken;
-  $('newSubject').placeholder='➕ New '+t+' subject';
+  const pg=[...DEFAULT_PAGES,...customPages].find(p=>p.id===t);
+  $('newSubject').placeholder='➕ New subject'+(pg?' for '+pg.name.replace(/^[^A-Za-z0-9]+/,''):'');
   const arr=await load();
   if(my!==loadToken)return;
   data=arr;render();
 }
-async function enterApp(){show('app');await setTab(view)}
+async function enterApp(){
+  show('app');
+  customPages=editAll?[]:await getCustomPages(me);
+  await setTab(view);
+}
+$('addPageForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const v=$('newPageName').value.trim(),m=$('pageMsg');m.className='msg';m.textContent='';
+  if(!v||!me||editAll)return;
+  const id='p'+uid()+uid();
+  const next=[...customPages,{id,name:v.slice(0,40)}];
+  try{await db.doc('userpages/'+me).set({json:JSON.stringify(next)})}catch(err){m.textContent='Could not add the page';return}
+  customPages=next;$('newPageName').value='';
+  await setTab(id);
+});
+let delArmed=false;
+$('delPageBtn').addEventListener('click',async()=>{
+  const b=$('delPageBtn'),m=$('pageMsg');
+  if(!delArmed){delArmed=true;b.textContent='Tap again to remove';setTimeout(()=>{delArmed=false;b.textContent='🗑 Remove this page'},3000);return}
+  delArmed=false;b.textContent='🗑 Remove this page';
+  const id=view;if(!customPages.some(p=>p.id===id))return;
+  const next=customPages.filter(p=>p.id!==id);
+  try{
+    await db.doc('userpages/'+me).set({json:JSON.stringify(next)});
+    await db.doc('plans/'+me+'/lists/'+id).delete();
+    await db.doc('progress/'+me+'/lists/'+id).delete();
+    customPages=next;await setTab('writing');
+  }catch(err){m.className='msg';m.textContent='Could not remove the page'}
+});
 function logout(){
   me=null;data=[];
   try{sessionStorage.removeItem('study-user')}catch(e){}
@@ -602,12 +664,21 @@ async function listUsers(){
         });
         return b;
       };
-      const wipe=()=>Promise.all(['writing','reading'].map(t=>db.doc('progress/'+d.id+'/lists/'+t).delete()));
+      const wipe=async()=>{
+        const cp=await getCustomPages(d.id);
+        await Promise.all([...['writing','reading'],...cp.map(p=>p.id)].map(t=>db.doc('progress/'+d.id+'/lists/'+t).delete()));
+      };
+      const wipeAll=async()=>{
+        const cp=await getCustomPages(d.id);
+        await wipe();
+        await Promise.all(cp.map(p=>db.doc('plans/'+d.id+'/lists/'+p.id).delete()));
+        await db.doc('userpages/'+d.id).delete();
+      };
       row.append(nm,
         mk('Open','',async()=>{me=d.id;adminMode=true;editAll=false;await enterApp()}),
         mk('Password','',async()=>{$('au').value=d.id;$('ap').value='';$('ap').focus();say('Type a new password for '+d.id+' and press Add / update user',true)}),
         mk('Clear','red',async()=>{await wipe();say('Cleared all ticks of '+d.id,true)},true),
-        mk('Delete','red',async()=>{await wipe();await db.doc('accounts/'+d.id).delete();say('Deleted '+d.id,true);listUsers()},true));
+        mk('Delete','red',async()=>{await wipeAll();await db.doc('accounts/'+d.id).delete();say('Deleted '+d.id,true);listUsers()},true));
       box.append(row);
     });
     if(!snap.docs.length){const p=document.createElement('div');p.className='msg';p.style.color='var(--mute)';p.textContent='No users yet.';box.append(p)}
@@ -623,11 +694,13 @@ async function loadProgress(){
     for(const a of acc.docs){
       const card=document.createElement('div');card.className='pcard';
       const h=document.createElement('b');h.textContent='👤 '+a.id;card.append(h);
-      for(const t of ['writing','reading']){
+      const cpg=await getCustomPages(a.id);
+      for(const pg of [...DEFAULT_PAGES,...cpg.map(p=>({id:p.id,name:'📄 '+p.name}))]){
+        const t=pg.id;
         let arr=[];
         try{arr=await readPair(a.id,t)}catch(e){}
         const sec=document.createElement('div');sec.className='psec';
-        const st=document.createElement('div');st.className='pt';st.textContent=t==='writing'?'✍️ Writing':'📖 Reading';
+        const st=document.createElement('div');st.className='pt';st.textContent=pg.name;
         sec.append(st);
         if(!arr.length)sec.append(mutedP('No subjects yet'));
         arr.forEach(s=>{
@@ -683,7 +756,6 @@ async function init(){
   }
   show('login');
 }
-document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
 const uid=()=>Math.random().toString(36).slice(2,9);
 const isDone=s=>s.topics.length?s.topics.every(t=>t.done):!!s.done;
 
