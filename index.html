@@ -124,13 +124,22 @@
   .mcard button,.note button{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:13px;margin-right:6px}
   .mcard button.red{color:var(--danger)}
   .panel input[type=file]{width:100%;padding:10px;border:2px dashed var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px}
+  details.fold{background:var(--bg);border-radius:12px;padding:4px 12px;margin:10px 0}
+  details.fold>summary{cursor:pointer;font-weight:600;padding:10px 0;list-style:none}
+  details.fold>summary::-webkit-details-marker{display:none}
+  details.fold .mcard:first-of-type{border-top:1px dashed var(--line)}
+  details.fold>button{margin:8px 0 6px;background:var(--card);color:var(--danger);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:13px}
+  .asec{margin-top:4px}
+  .panel select.fsel{width:100%;padding:12px 14px;border:2px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;font-size:15px}
   #viewer{position:fixed;inset:0;background:#2b2b33;z-index:100;display:flex;flex-direction:column}
   #viewer[hidden]{display:none}
   .vbar{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#111;color:#fff}
   .vbar b{flex:1;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .vbar button{background:#3a3a46;color:#fff;border:0;border-radius:10px;padding:7px 12px;font-size:13px}
   #vbody{flex:1;overflow:auto;padding:8px}
-  #vbody canvas{display:block;width:100%;height:auto;background:#fff;margin:0 auto 8px}
+  #vbody{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  #vbody canvas{display:block;width:100%;height:auto;background:#fff;margin:0 auto 8px;pointer-events:none;-webkit-user-drag:none}
+  @media print{#viewer,#app,body>*{display:none!important}}
   .vmsg{color:#ddd;text-align:center;padding:30px 10px;font-size:14px}
   #logo{font-size:30px;line-height:1;flex:none;user-select:none;-webkit-user-select:none;cursor:default;-webkit-tap-highlight-color:transparent}
 </style>
@@ -196,17 +205,7 @@
     </form>
     <div class="msg" id="noteMsg"></div>
     <div id="adminNotes"></div>
-    <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
-    <h2>📎 Materials (PDF)</h2>
-    <form id="addMat">
-      <label for="mt">Title (optional)</label>
-      <input type="text" id="mt" autocomplete="off">
-      <label for="mf">PDF file (up to 5 MB)</label>
-      <input type="file" id="mf" accept="application/pdf,.pdf">
-      <button class="btn" type="submit">Upload PDF for all users</button>
-    </form>
-    <div class="msg" id="matMsg"></div>
-    <div id="adminMats"></div>
+    <div id="adminFiles"></div>
     <button class="btn" id="adminBack" style="background:var(--bg);color:var(--ink);box-shadow:none;border:1px solid var(--line)">← Back</button>
   </div>
 </div>
@@ -234,6 +233,12 @@
   <h2>📎 Materials</h2>
   <div id="matList"></div>
   <div class="pmute" id="matEmpty" hidden>No materials yet.</div>
+</div>
+
+<div class="panel page" id="papersView" hidden>
+  <h2>📑 Exam Papers</h2>
+  <div id="paperList"></div>
+  <div class="pmute" id="paperEmpty" hidden>No exam papers yet.</div>
 </div>
 
 <div id="listWrap">
@@ -291,7 +296,7 @@ async function dropAdmin(){
   try{ if(!auth.currentUser) await signInAnonymously(auth); }catch(e){}
 }
 let tab='writing',view='writing',data=[],db=null,me=null,isOwner=false,saveQ=Promise.resolve(),loadToken=0;
-try{const h=location.hash.slice(1);if(/^[a-z0-9]{2,40}$/.test(h)){view=h;if(h!=='notes'&&h!=='materials')tab=h}}catch(e){}
+try{const h=location.hash.slice(1);if(/^[a-z0-9]{2,40}$/.test(h)){view=h;if(h!=='notes'&&h!=='materials'&&h!=='papers')tab=h}}catch(e){}
 const $=id=>document.getElementById(id);
 const enc=new TextEncoder();
 const b64=u=>btoa(String.fromCharCode(...u));
@@ -349,7 +354,7 @@ function save(structure){
 }
 function renderTabs(){
   const box=$('tabsBar');box.replaceChildren();
-  const items=[...DEFAULT_PAGES,...customPages.map(p=>({id:p.id,name:'📄 '+p.name})),{id:'notes',name:'📝 Notes'},{id:'materials',name:'📎 Materials'}];
+  const items=[...DEFAULT_PAGES,...customPages.map(p=>({id:p.id,name:'📄 '+p.name})),{id:'notes',name:'📝 Notes'},{id:'materials',name:'📎 Materials'},{id:'papers',name:'📑 Exam Papers'}];
   items.forEach(it=>{
     const b=document.createElement('button');b.type='button';
     b.className='tab'+(it.id===view?' on':'');b.dataset.tab=it.id;b.textContent=it.name;
@@ -361,7 +366,7 @@ function renderTabs(){
   $('delPageBtn').hidden=!(manage&&customPages.some(p=>p.id===view));
 }
 async function setTab(t){
-  if(!(t==='notes'||t==='materials'||isListId(t)))t='writing';
+  if(!(t==='notes'||t==='materials'||t==='papers'||isListId(t)))t='writing';
   const isList=isListId(t);
   view=t;
   renderTabs();
@@ -369,8 +374,9 @@ async function setTab(t){
   $('listWrap').hidden=!isList;
   $('notesView').hidden=t!=='notes';
   $('matView').hidden=t!=='materials';
+  $('papersView').hidden=t!=='papers';
   if(t==='notes'){renderBoard();loadNotes();return}
-  if(t==='materials'){renderMats();loadMats();return}
+  if(t==='materials'||t==='papers'){renderMats();loadMats();return}
   tab=t;const my=++loadToken;
   const pg=[...DEFAULT_PAGES,...customPages].find(p=>p.id===t);
   $('newSubject').placeholder='➕ New subject'+(pg?' for '+pg.name.replace(/^[^A-Za-z0-9]+/,''):'');
@@ -483,11 +489,14 @@ function renderBoard(){
 
 // ---------- materials (PDF stored in Firestore in chunks) ----------
 let mats=[],curPdf=null;
+let folders=[];const openF=new Set();
+const kindOf=m=>m.kind==='papers'?'papers':'materials';
 async function loadMats(){
   try{
-    const snap=await db.collection('materials').get();
-    mats=snap.docs.map(d=>Object.assign({id:d.id},d.data())).sort((a,b)=>(b.ts||0)-(a.ts||0));
-  }catch(e){mats=[]}
+    const [a,b]=await Promise.all([db.collection('materials').get(),db.collection('folders').get()]);
+    mats=a.docs.map(d=>Object.assign({id:d.id},d.data())).sort((x,y)=>(y.ts||0)-(x.ts||0));
+    folders=b.docs.map(d=>Object.assign({id:d.id},d.data())).sort((x,y)=>String(x.name||'').localeCompare(String(y.name||'')));
+  }catch(e){mats=[];folders=[]}
   renderMats();
 }
 const fmtSize=b=>b>=1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';
@@ -522,8 +531,24 @@ function loadPdfJs(){
   });
   return pdfjsP;
 }
+function watermark(ctx,w,h){
+  const label='🎓 My Study Checklist · '+(me&&me!=='all-users'?me:'admin')+' · '+new Date().toLocaleDateString();
+  ctx.save();
+  ctx.globalAlpha=0.13;ctx.fillStyle='#000';
+  const fs=Math.max(14,Math.round(w/28));
+  ctx.font='600 '+fs+'px sans-serif';
+  ctx.translate(w/2,h/2);ctx.rotate(-Math.PI/6);
+  const stepX=ctx.measureText(label).width+fs*2,stepY=fs*3.2,span=Math.hypot(w,h);
+  for(let y=-span;y<span;y+=stepY){
+    for(let x=-span;x<span;x+=stepX){ctx.fillText(label,x+((Math.round(y/stepY)%2)?stepX/2:0),y)}
+  }
+  ctx.restore();
+}
+document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest('#viewer'))e.preventDefault()});
+document.addEventListener('visibilitychange',()=>{const b=$('vbody');if(b)b.style.filter=document.hidden?'blur(24px)':''});
 async function viewPdf(m){
   curPdf=m;
+  $('vdl').hidden=!(isOwner||adminMode);
   $('viewer').hidden=false;
   $('vtitle').textContent=m.title||'PDF';
   const body=$('vbody');body.replaceChildren();
@@ -541,7 +566,9 @@ async function viewPdf(m){
       const v=page.getViewport({scale:(w/v0.width)*dpr});
       const c=document.createElement('canvas');c.width=v.width;c.height=v.height;
       body.append(c);
-      await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+      const ctx=c.getContext('2d');
+      await page.render({canvasContext:ctx,viewport:v}).promise;
+      watermark(ctx,c.width,c.height);
     }
   }catch(e){
     body.replaceChildren();
@@ -566,42 +593,110 @@ function matCard(m,admin){
     return x;
   };
   w.append(mk('View','',()=>viewPdf(m)));
-  w.append(mk('Download','',()=>downloadPdf(m)));
-  if(admin)w.append(mk('Delete','red',async()=>{
-    for(let i=0;i<(m.n||0);i++)await db.doc('materials/'+m.id+'/parts/'+i).delete();
-    await db.doc('materials/'+m.id).delete();
-    await loadMats();
-  },true));
+  if(admin||adminMode)w.append(mk('Download','',()=>downloadPdf(m)));
+  if(admin)w.append(mk('Delete','red',async()=>{await deleteMat(m);await loadMats()},true));
   return w;
 }
-function renderMats(){
-  const l=$('matList');l.replaceChildren();
-  $('matEmpty').hidden=mats.length>0;
-  mats.forEach(m=>l.append(matCard(m,false)));
-  const al=$('adminMats');al.replaceChildren();
-  mats.forEach(m=>al.append(matCard(m,true)));
+async function deleteMat(m){
+  for(let i=0;i<(m.n||0);i++)await db.doc('materials/'+m.id+'/parts/'+i).delete();
+  await db.doc('materials/'+m.id).delete();
 }
-$('addMat').addEventListener('submit',async e=>{
-  e.preventDefault();
-  const f=$('mf').files[0],m=$('matMsg');m.className='msg';m.textContent='';
-  if(!f){m.textContent='Choose a PDF file first';return}
-  if(f.type!=='application/pdf'&&!/\.pdf$/i.test(f.name)){m.textContent='Only PDF files are allowed';return}
-  if(f.size>5*1024*1024){m.textContent='This PDF is bigger than 5 MB';return}
-  const title=$('mt').value.trim()||f.name.replace(/\.pdf$/i,'');
-  try{
-    m.textContent='Reading the file…';
-    const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(new Error('read'));r.readAsDataURL(f)});
-    const CH=900000,n=Math.ceil(b64.length/CH),id=uid()+uid();
-    for(let i=0;i<n;i++){
-      m.textContent='Uploading part '+(i+1)+' of '+n+'…';
-      await db.doc('materials/'+id+'/parts/'+i).set({d:b64.slice(i*CH,(i+1)*CH)});
+function renderFiles(kind,box,emptyEl,admin){
+  box.replaceChildren();
+  const fs=folders.filter(f=>kindOf(f)===kind);
+  const items=mats.filter(m=>kindOf(m)===kind);
+  if(emptyEl)emptyEl.hidden=items.length>0||fs.length>0;
+  const mkDet=(key,title,list,folder)=>{
+    const d=document.createElement('details');d.className='fold';d.open=openF.has(key);
+    d.addEventListener('toggle',()=>{if(d.open)openF.add(key);else openF.delete(key)});
+    const sm=document.createElement('summary');sm.textContent='📁 '+title+' ('+list.length+')';d.append(sm);
+    if(!list.length){const e=document.createElement('div');e.className='pmute';e.textContent='Empty folder';d.append(e)}
+    list.forEach(m=>d.append(matCard(m,admin)));
+    if(admin&&folder){
+      const x=document.createElement('button');x.type='button';x.textContent='Delete this folder and its files';
+      let armed=false;
+      x.addEventListener('click',async()=>{
+        if(!armed){armed=true;x.textContent='Tap again to delete';setTimeout(()=>{armed=false;x.textContent='Delete this folder and its files'},3000);return}
+        try{for(const m of list)await deleteMat(m);await db.doc('folders/'+folder.id).delete();await loadMats()}catch(e){}
+      });
+      d.append(x);
     }
-    await db.doc('materials/'+id).set({title,n,size:f.size,ts:Date.now()});
-    $('mt').value='';$('mf').value='';
-    m.className='msg ok';m.textContent='Uploaded. Every user can see it in Materials.';
-    await loadMats();
-  }catch(err){m.className='msg';m.textContent='Upload failed. Log in as admin again and check your internet.'}
-});
+    return d;
+  };
+  fs.forEach(f=>box.append(mkDet(f.id,f.name||'Folder',items.filter(m=>m.folder===f.id),f)));
+  const loose=items.filter(m=>!fs.some(f=>f.id===m.folder));
+  if(loose.length)box.append(mkDet('loose-'+kind,'General',loose,null));
+}
+const adminRefs={};
+function renderMats(){
+  renderFiles('materials',$('matList'),$('matEmpty'),false);
+  renderFiles('papers',$('paperList'),$('paperEmpty'),false);
+  ['materials','papers'].forEach(k=>{
+    const r=adminRefs[k];if(!r)return;
+    renderFiles(k,r.list,null,true);
+    const cur=r.select.value;
+    r.select.replaceChildren();
+    const o0=document.createElement('option');o0.value='';o0.textContent='No folder (General)';r.select.append(o0);
+    folders.filter(f=>kindOf(f)===k).forEach(f=>{const o=document.createElement('option');o.value=f.id;o.textContent=f.name||'Folder';r.select.append(o)});
+    if([...r.select.options].some(o=>o.value===cur))r.select.value=cur;
+  });
+}
+function buildAdminFiles(){
+  const root=$('adminFiles');
+  const mkEl=(tag,txt,attrs)=>{const e=document.createElement(tag);if(txt)e.textContent=txt;if(attrs)Object.assign(e,attrs);return e};
+  [['materials','📎 Materials (PDF)'],['papers','📑 Exam Papers (PDF)']].forEach(([kind,title])=>{
+    const sec=mkEl('div','');sec.className='asec';
+    const hr=mkEl('hr');hr.style.cssText='border:0;border-top:1px solid var(--line);margin:18px 0';
+    sec.append(hr,mkEl('h2',title));
+    // new folder
+    const ff=mkEl('form');ff.className='addrow';ff.style.marginBottom='8px';
+    const fi=mkEl('input','',{type:'text',placeholder:'New folder name (e.g. Maths)',autocomplete:'off'});
+    const fb=mkEl('button','Add folder',{type:'submit'});fb.className='btn';
+    ff.append(fi,fb);
+    const fm=mkEl('div');fm.className='msg';
+    ff.addEventListener('submit',async e=>{
+      e.preventDefault();fm.className='msg';fm.textContent='';
+      const name=fi.value.trim().slice(0,40);if(!name)return;
+      try{await db.doc('folders/'+uid()+uid()).set({name,kind,ts:Date.now()});fi.value='';fm.className='msg ok';fm.textContent='Folder created';await loadMats()}
+      catch(err){fm.textContent='Could not create the folder'}
+    });
+    // upload
+    const uf=mkEl('form');
+    const l1=mkEl('label','Title (optional)'),ti=mkEl('input','',{type:'text',autocomplete:'off'});
+    const l2=mkEl('label','Folder'),sel=mkEl('select');sel.className='fsel';
+    const l3=mkEl('label','PDF file (up to 5 MB)'),fi2=mkEl('input','',{type:'file',accept:'application/pdf,.pdf'});
+    const ub=mkEl('button','Upload PDF for all users',{type:'submit'});ub.className='btn';
+    uf.append(l1,ti,l2,sel,l3,fi2,ub);
+    const um=mkEl('div');um.className='msg';
+    uf.addEventListener('submit',async e=>{
+      e.preventDefault();
+      const f=fi2.files[0];um.className='msg';um.textContent='';
+      if(!f){um.textContent='Choose a PDF file first';return}
+      if(f.type!=='application/pdf'&&!/\.pdf$/i.test(f.name)){um.textContent='Only PDF files are allowed';return}
+      if(f.size>5*1024*1024){um.textContent='This PDF is bigger than 5 MB';return}
+      const name=ti.value.trim()||f.name.replace(/\.pdf$/i,'');
+      try{
+        um.textContent='Reading the file…';
+        const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(new Error('read'));r.readAsDataURL(f)});
+        const CH=900000,n=Math.ceil(b64.length/CH),id=uid()+uid();
+        for(let i=0;i<n;i++){
+          um.textContent='Uploading part '+(i+1)+' of '+n+'…';
+          await db.doc('materials/'+id+'/parts/'+i).set({d:b64.slice(i*CH,(i+1)*CH)});
+        }
+        await db.doc('materials/'+id).set({title:name,n,size:f.size,ts:Date.now(),kind,folder:sel.value});
+        ti.value='';fi2.value='';
+        um.className='msg ok';um.textContent='Uploaded. Every user can see it.';
+        await loadMats();
+      }catch(err){um.className='msg';um.textContent='Upload failed. Log in as admin again and check your internet.'}
+    });
+    const list=mkEl('div');
+    sec.append(ff,fm,uf,um,list);
+    root.append(sec);
+    adminRefs[kind]={list,select:sel};
+  });
+  renderMats();
+}
+buildAdminFiles();
 async function openAdminAuth(){
   if(!db)return;
   $('aaMsg').textContent='';$('aau').value='';$('aap').value='';
