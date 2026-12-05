@@ -548,7 +548,7 @@ document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closes
 document.addEventListener('visibilitychange',()=>{const b=$('vbody');if(b)b.style.filter=document.hidden?'blur(24px)':''});
 async function viewPdf(m){
   curPdf=m;
-  $('vdl').hidden=!(isOwner||adminMode);
+  $('vdl').hidden=true;
   $('viewer').hidden=false;
   $('vtitle').textContent=m.title||'PDF';
   const body=$('vbody');body.replaceChildren();
@@ -593,7 +593,6 @@ function matCard(m,admin){
     return x;
   };
   w.append(mk('View','',()=>viewPdf(m)));
-  if(admin||adminMode)w.append(mk('Download','',()=>downloadPdf(m)));
   if(admin)w.append(mk('Delete','red',async()=>{await deleteMat(m);await loadMats()},true));
   return w;
 }
