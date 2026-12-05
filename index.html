@@ -568,7 +568,6 @@ async function viewPdf(m){
       body.append(c);
       const ctx=c.getContext('2d');
       await page.render({canvasContext:ctx,viewport:v}).promise;
-      watermark(ctx,c.width,c.height);
     }
   }catch(e){
     body.replaceChildren();
