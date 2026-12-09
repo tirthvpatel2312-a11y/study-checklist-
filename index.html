@@ -635,12 +635,15 @@ function matCard(m,admin){
     return x;
   };
   w.append(mk('View','',()=>viewPdf(m)));
-  if(admin)w.append(mk('Delete','red',async()=>{await deleteMat(m);await loadMats()},true));
+  if(admin)w.append(mk('Delete','red',async()=>{mats=mats.filter(x=>x.id!==m.id);renderMats();try{await deleteMat(m)}catch(e){}await loadMats()}));
   return w;
 }
 async function deleteMat(m){
-  for(let i=0;i<(m.n||0);i++)await db.doc('materials/'+m.id+'/parts/'+i).delete();
   await db.doc('materials/'+m.id).delete();
+  const idx=[];for(let i=0;i<(m.n||0);i++)idx.push(i);
+  for(let k=0;k<idx.length;k+=25){
+    await Promise.all(idx.slice(k,k+25).map(i=>db.doc('materials/'+m.id+'/parts/'+i).delete().catch(()=>{})));
+  }
 }
 function renderFiles(kind,box,emptyEl,admin){
   box.replaceChildren();
@@ -657,8 +660,10 @@ function renderFiles(kind,box,emptyEl,admin){
       const x=document.createElement('button');x.type='button';x.textContent='Delete this folder and its files';
       let armed=false;
       x.addEventListener('click',async()=>{
-        if(!armed){armed=true;x.textContent='Tap again to delete';setTimeout(()=>{armed=false;x.textContent='Delete this folder and its files'},3000);return}
-        try{for(const m of list)await deleteMat(m);await db.doc('folders/'+folder.id).delete();await loadMats()}catch(e){}
+        const ids=new Set(list.map(m=>m.id));
+        mats=mats.filter(m=>!ids.has(m.id));folders=folders.filter(f=>f.id!==folder.id);renderMats();
+        try{await db.doc('folders/'+folder.id).delete();await Promise.all(list.map(m=>deleteMat(m)))}catch(e){}
+        await loadMats();
       });
       d.append(x);
     }
