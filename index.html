@@ -501,16 +501,28 @@ async function loadMats(){
 }
 const fmtSize=b=>b>=1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';
 const fmtDate=ts=>{try{return new Date(ts).toLocaleDateString()}catch(e){return ''}};
-async function fetchPdf(m){
-  let str='';
-  for(let i=0;i<m.n;i++){
-    const s=await db.doc('materials/'+m.id+'/parts/'+i).get();
-    if(!s.exists)throw new Error('missing part');
-    str+=(s.data()||{}).d||'';
-  }
-  const bin=atob(str);const u=new Uint8Array(bin.length);
-  for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
-  return u;
+const pdfCache=new Map();
+async function fetchPdf(m,onProg){
+  if(pdfCache.has(m.id))return pdfCache.get(m.id).slice();
+  const n=m.n||0,out=new Array(n);let done=0,next=0;
+  const worker=async()=>{
+    while(next<n){
+      const i=next++;
+      const s=await db.doc('materials/'+m.id+'/parts/'+i).get();
+      if(!s.exists)throw new Error('missing part');
+      const bin=atob((s.data()||{}).d||'');
+      const u=new Uint8Array(bin.length);
+      for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);
+      out[i]=u;done++;
+      if(onProg)onProg(done,n);
+    }
+  };
+  await Promise.all(Array.from({length:Math.min(12,n)},worker));
+  let total=0;out.forEach(u=>total+=u.length);
+  const all=new Uint8Array(total);let o=0;
+  out.forEach((u,i)=>{all.set(u,o);o+=u.length;out[i]=null});
+  pdfCache.clear();pdfCache.set(m.id,all);
+  return all.slice();
 }
 async function downloadPdf(m){
   const bytes=await fetchPdf(m);
@@ -554,7 +566,8 @@ async function viewPdf(m){
   const body=$('vbody');body.replaceChildren();
   const msg=document.createElement('div');msg.className='vmsg';msg.textContent='Loading…';body.append(msg);
   try{
-    const bytes=await fetchPdf(m);
+    const bytes=await fetchPdf(m,(d,n)=>{msg.textContent='Loading… '+Math.round(d/n*100)+'%'});
+    msg.textContent='Opening…';
     const lib=await loadPdfJs();
     const pdf=await lib.getDocument({data:bytes}).promise;
     if(curPdf!==m)return;
@@ -620,6 +633,12 @@ async function viewPdf(m){
 
 $('vclose').addEventListener('click',()=>{$('viewer').hidden=true;curPdf=null;$('vbody').replaceChildren()});
 $('vdl').addEventListener('click',async()=>{if(curPdf){try{await downloadPdf(curPdf)}catch(e){}}});
+const canSee=m=>!Array.isArray(m.who)||!m.who.length||(me&&m.who.includes(me));
+async function saveWho(m,who){
+  const d={};Object.keys(m).forEach(k=>{if(k!=='id')d[k]=m[k]});
+  d.who=who;await db.doc('materials/'+m.id).set(d);m.who=who;
+}
+function whoLabel(m){return Array.isArray(m.who)&&m.who.length?'👥 Only '+m.who.length+' user'+(m.who.length>1?'s':''):'👥 Everyone'}
 function matCard(m,admin){
   const w=document.createElement('div');w.className='mcard';
   const b=document.createElement('b');b.textContent='📄 '+(m.title||'PDF');w.append(b);
@@ -635,20 +654,56 @@ function matCard(m,admin){
     return x;
   };
   w.append(mk('View','',()=>viewPdf(m)));
-  if(admin)w.append(mk('Delete','red',async()=>{mats=mats.filter(x=>x.id!==m.id);renderMats();try{await deleteMat(m)}catch(e){}await loadMats()}));
+  if(admin){
+    w.append(mk('Download','',()=>downloadPdf(m)));
+    const wb=mk(whoLabel(m),'',async()=>{
+      if(panel.hidden===false){panel.hidden=true;return}
+      panel.hidden=false;panel.replaceChildren();panel.textContent='Loading users…';
+      let ids=[];
+      try{const sn=await db.collection('accounts').get();ids=sn.docs.map(d=>d.id).sort()}catch(e){panel.textContent='Could not load users';return}
+      panel.replaceChildren();
+      const cur=new Set(Array.isArray(m.who)?m.who:[]);
+      const row=(label,checked,fn)=>{
+        const l=document.createElement('label');l.style.cssText='display:flex;gap:8px;align-items:center;padding:6px 0';
+        const c=document.createElement('input');c.type='checkbox';c.checked=checked;
+        c.addEventListener('change',()=>fn(c));
+        l.append(c,document.createTextNode(label));panel.append(l);return c;
+      };
+      const boxes=[];
+      const commit=async()=>{
+        const who=[...cur];
+        try{await saveWho(m,who);wb.textContent=whoLabel(m)}catch(e){alert('Could not save: '+(e.code||e.message))}
+      };
+      const all=row('Everyone',cur.size===0,async c=>{
+        if(c.checked){cur.clear();boxes.forEach(b=>b.checked=false)}
+        else if(!cur.size){c.checked=true}
+        await commit();
+      });
+      ids.forEach(id=>{
+        const b=row(id,cur.has(id),async c=>{
+          if(c.checked)cur.add(id);else cur.delete(id);
+          all.checked=cur.size===0;await commit();
+        });boxes.push(b);
+      });
+    });
+    const panel=document.createElement('div');panel.hidden=true;panel.style.cssText='width:100%;margin-top:6px;padding:6px 10px;background:rgba(255,255,255,.7);border-radius:12px;font-size:14px';
+    w.append(wb);w.append(panel);
+  }
+  if(admin)w.append(mk('Delete','red',async()=>{mats=mats.filter(x=>x.id!==m.id);renderMats();try{await deleteMat(m)}catch(e){alert('Delete failed: '+(e.code||e.message))}await loadMats()}));
+  if(admin){const pn=w.querySelector('div');if(pn)w.append(pn)}
   return w;
 }
 async function deleteMat(m){
   await db.doc('materials/'+m.id).delete();
   const idx=[];for(let i=0;i<(m.n||0);i++)idx.push(i);
   for(let k=0;k<idx.length;k+=25){
-    await Promise.all(idx.slice(k,k+25).map(i=>db.doc('materials/'+m.id+'/parts/'+i).delete().catch(()=>{})));
+    await Promise.all(idx.slice(k,k+25).map(i=>db.doc('materials/'+m.id+'/parts/'+i).delete()));
   }
 }
 function renderFiles(kind,box,emptyEl,admin){
   box.replaceChildren();
   const fs=folders.filter(f=>kindOf(f)===kind);
-  const items=mats.filter(m=>kindOf(m)===kind);
+  const items=mats.filter(m=>kindOf(m)===kind&&(admin||canSee(m)));
   if(emptyEl)emptyEl.hidden=items.length>0||fs.length>0;
   const mkDet=(key,title,list,folder)=>{
     const d=document.createElement('details');d.className='fold';d.open=openF.has(key);
@@ -662,7 +717,7 @@ function renderFiles(kind,box,emptyEl,admin){
       x.addEventListener('click',async()=>{
         const ids=new Set(list.map(m=>m.id));
         mats=mats.filter(m=>!ids.has(m.id));folders=folders.filter(f=>f.id!==folder.id);renderMats();
-        try{await db.doc('folders/'+folder.id).delete();await Promise.all(list.map(m=>deleteMat(m)))}catch(e){}
+        try{await db.doc('folders/'+folder.id).delete();await Promise.all(list.map(m=>deleteMat(m)))}catch(e){alert('Delete failed: '+(e.code||e.message))}
         await loadMats();
       });
       d.append(x);
