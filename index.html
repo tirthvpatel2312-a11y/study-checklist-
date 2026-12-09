@@ -557,24 +557,67 @@ async function viewPdf(m){
     const bytes=await fetchPdf(m);
     const lib=await loadPdfJs();
     const pdf=await lib.getDocument({data:bytes}).promise;
+    if(curPdf!==m)return;
     body.replaceChildren();
-    const w=Math.max(200,body.clientWidth-16),dpr=Math.min(window.devicePixelRatio||1,2);
+    const w=Math.max(200,body.clientWidth-16);
+    const dpr=window.devicePixelRatio||1;
+    const target=Math.min(2200,Math.max(1500,w*Math.min(dpr,3)*1.5));
+    const boxes=[];
     for(let i=1;i<=pdf.numPages;i++){
-      if($('viewer').hidden||curPdf!==m)return;
       const page=await pdf.getPage(i);
       const v0=page.getViewport({scale:1});
-      const v=page.getViewport({scale:(w/v0.width)*dpr});
-      const c=document.createElement('canvas');c.width=v.width;c.height=v.height;
+      const c=document.createElement('canvas');
+      const sc=target/v0.width;
+      c.width=Math.round(v0.width*sc);c.height=Math.round(v0.height*sc);
+      c.style.aspectRatio=v0.width+'/'+v0.height;
+      c.dataset.state='';
       body.append(c);
-      const ctx=c.getContext('2d');
-      await page.render({canvasContext:ctx,viewport:v}).promise;
+      boxes.push({c,page,sc});
+      if(i>=3)break;
     }
+    // load remaining pages' metadata lazily
+    for(let i=boxes.length+1;i<=pdf.numPages;i++){
+      const page=await pdf.getPage(i);
+      const v0=page.getViewport({scale:1});
+      const c=document.createElement('canvas');
+      const sc=target/v0.width;
+      c.width=1;c.height=1;
+      c.style.aspectRatio=v0.width+'/'+v0.height;
+      c.dataset.state='';
+      body.append(c);
+      boxes.push({c,page,sc,w:Math.round(v0.width*sc),h:Math.round(v0.height*sc)});
+    }
+    let chain=Promise.resolve();
+    const draw=b=>{
+      if(b.c.dataset.state)return;
+      b.c.dataset.state='busy';
+      chain=chain.then(async()=>{
+        if($('viewer').hidden||curPdf!==m)return;
+        const v=b.page.getViewport({scale:b.sc});
+        b.c.width=Math.round(v.width);b.c.height=Math.round(v.height);
+        await b.page.render({canvasContext:b.c.getContext('2d'),viewport:v}).promise;
+        b.c.dataset.state='done';
+      }).catch(()=>{b.c.dataset.state='';});
+    };
+    const free=b=>{
+      if(b.c.dataset.state!=='done')return;
+      b.c.width=1;b.c.height=1;b.c.dataset.state='';
+    };
+    const io=new IntersectionObserver(es=>{
+      es.forEach(e=>{
+        const b=boxes.find(x=>x.c===e.target);
+        if(!b)return;
+        if(e.isIntersecting)draw(b);else free(b);
+      });
+    },{root:body,rootMargin:'100% 0px 100% 0px'});
+    boxes.forEach(b=>io.observe(b.c));
   }catch(e){
     body.replaceChildren();
-    msg.textContent='Could not show this PDF here. Tap Download instead.';
+    msg.textContent='Could not show this PDF. Please try again.';
     body.append(msg);
   }
 }
+
 $('vclose').addEventListener('click',()=>{$('viewer').hidden=true;curPdf=null;$('vbody').replaceChildren()});
 $('vdl').addEventListener('click',async()=>{if(curPdf){try{await downloadPdf(curPdf)}catch(e){}}});
 function matCard(m,admin){
