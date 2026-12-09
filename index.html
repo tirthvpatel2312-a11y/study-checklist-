@@ -705,7 +705,7 @@ function buildAdminFiles(){
     const uf=mkEl('form');
     const l1=mkEl('label','Title (optional)'),ti=mkEl('input','',{type:'text',autocomplete:'off'});
     const l2=mkEl('label','Folder'),sel=mkEl('select');sel.className='fsel';
-    const l3=mkEl('label','PDF file (up to 5 MB)'),fi2=mkEl('input','',{type:'file',accept:'application/pdf,.pdf'});
+    const l3=mkEl('label','PDF file (up to 100 MB)'),fi2=mkEl('input','',{type:'file',accept:'application/pdf,.pdf'});
     const ub=mkEl('button','Upload PDF for all users',{type:'submit'});ub.className='btn';
     uf.append(l1,ti,l2,sel,l3,fi2,ub);
     const um=mkEl('div');um.className='msg';
@@ -714,7 +714,7 @@ function buildAdminFiles(){
       const f=fi2.files[0];um.className='msg';um.textContent='';
       if(!f){um.textContent='Choose a PDF file first';return}
       if(f.type!=='application/pdf'&&!/\.pdf$/i.test(f.name)){um.textContent='Only PDF files are allowed';return}
-      if(f.size>5*1024*1024){um.textContent='This PDF is bigger than 5 MB';return}
+      if(f.size>100*1024*1024){um.textContent='This PDF is bigger than 100 MB';return}
       const name=ti.value.trim()||f.name.replace(/\.pdf$/i,'');
       try{
         um.textContent='Reading the file…';
