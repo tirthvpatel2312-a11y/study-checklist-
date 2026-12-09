@@ -148,7 +148,7 @@
 <div class="hero">
   <div class="brand"><div id="logo" role="img" aria-label="logo">🎓</div><h1>My Study Checklist</h1></div>
   <div class="sub">Tick each topic when you finish it. When every topic is done, the main subject ticks itself!</div>
-  <div style="font-size:11px;opacity:.6;margin-top:4px">Version 9 · PDF visibility</div>
+  <div style="font-size:11px;opacity:.6;margin-top:4px">Version 10 · PDF access page</div>
   <span class="who" id="who">Loading…</span><button class="hbtn" id="logoutBtn" hidden>Log out</button><button class="hbtn" id="backAdminBtn" hidden>← Back to Admin</button>
 </div>
 
@@ -177,10 +177,23 @@
   </form>
 </div>
 
+<div id="accessView" hidden>
+  <div class="panel">
+    <h2>🔒 PDF access</h2>
+    <div class="sub" style="color:var(--mute);margin-bottom:8px">Pick a friend, then tick the PDFs he can see. Changes save instantly.</div>
+    <label for="accUser">Friend</label>
+    <select id="accUser"></select>
+    <div style="margin:10px 0"><button class="btn" type="button" id="accAll" style="display:inline-block;width:auto;padding:8px 14px;margin:0 6px 0 0">Tick all</button><button class="btn" type="button" id="accNone" style="display:inline-block;width:auto;padding:8px 14px;margin:0;background:var(--bg);color:var(--ink);box-shadow:none;border:1px solid var(--line)">Untick all</button></div>
+    <div id="accList"></div>
+    <button class="btn" type="button" id="accBack" style="background:var(--bg);color:var(--ink);box-shadow:none;border:1px solid var(--line)">← Back to admin</button>
+  </div>
+</div>
+
 <div id="adminView" hidden>
   <div class="panel">
     <h2>🔐 Admin</h2>
     <button class="btn" type="button" id="editAllBtn" style="margin:0 0 18px">✏️ Edit subjects (all users)</button>
+    <button class="btn" type="button" id="accessBtn" style="margin:0 0 18px">🔒 PDF access (who sees which PDF)</button>
     <h2>👥 Users</h2>
     <form id="addUser">
       <label for="au">New username (letters, numbers, - _)</label>
@@ -309,10 +322,10 @@ async function hashPw(pw,salt){
 }
 const okName=n=>/^[a-z0-9_-]{2,30}$/.test(n);
 function show(v){
-  ['loginView','adminAuthView','adminView','appView'].forEach(x=>$(x).hidden=(x!==v+'View'));
+  ['loginView','adminAuthView','adminView','accessView','appView'].forEach(x=>$(x).hidden=(x!==v+'View'));
   $('logoutBtn').hidden=!me||adminMode;
   $('backAdminBtn').hidden=!(me&&adminMode);
-  $('who').textContent=me?(editAll?'✏️ Editing subjects for ALL users':adminMode?'👁 Admin viewing: '+me:'👤 '+me):(v.startsWith('admin')?'🔐 Admin':'Please log in');
+  $('who').textContent=me?(editAll?'✏️ Editing subjects for ALL users':adminMode?'👁 Admin viewing: '+me:'👤 '+me):((v.startsWith('admin')||v==='access')?'🔐 Admin':'Please log in');
 }
 function compose(plan,prog){
   const ticks=(prog&&prog.ticks)||{};
@@ -639,7 +652,7 @@ async function saveWho(m,who){
   const d={};Object.keys(m).forEach(k=>{if(k!=='id')d[k]=m[k]});
   d.who=who;await db.doc('materials/'+m.id).set(d);m.who=who;
 }
-function whoLabel(m){return Array.isArray(m.who)&&m.who.length?'👥 Only '+m.who.length+' user'+(m.who.length>1?'s':''):'👥 Everyone'}
+function whoLabel(m){const w=(Array.isArray(m.who)?m.who:[]).filter(x=>x!=='__none__');return Array.isArray(m.who)&&m.who.length?(w.length?'👥 Only '+w.length+' user'+(w.length>1?'s':''):'👥 Nobody'):'👥 Everyone'}
 function matCard(m,admin){
   const w=document.createElement('div');w.className='mcard';
   const b=document.createElement('b');b.textContent='📄 '+(m.title||'PDF');w.append(b);
@@ -743,6 +756,59 @@ function renderMats(){
     if([...r.select.options].some(o=>o.value===cur))r.select.value=cur;
   });
 }
+
+let accUsers=[];
+async function openAccess(){
+  show('access');
+  const sel=$('accUser');
+  try{const sn=await db.collection('accounts').get();accUsers=sn.docs.map(d=>d.id).sort()}catch(e){accUsers=[]}
+  const cur=sel.value;sel.replaceChildren();
+  accUsers.forEach(u=>{const o=document.createElement('option');o.value=u;o.textContent=u;sel.append(o)});
+  if(accUsers.includes(cur))sel.value=cur;
+  await loadMats();
+  renderAccess();
+}
+function renderAccess(){
+  const box=$('accList');box.replaceChildren();
+  const u=$('accUser').value;
+  if(!u){box.textContent='No friends yet. Add a user first.';return}
+  if(!mats.length){box.textContent='No PDFs uploaded yet.';return}
+  const fname=id=>{const f=folders.find(x=>x.id===id);return f?f.name:'General'};
+  mats.forEach(m=>{
+    const l=document.createElement('label');l.style.cssText='display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px dashed var(--line)';
+    const c=document.createElement('input');c.type='checkbox';c.checked=accSees(m,u);c.style.marginTop='4px';
+    c.addEventListener('change',async()=>{
+      c.disabled=true;
+      try{await accSet(m,u,c.checked)}catch(e){c.checked=!c.checked;alert('Could not save: '+(e.code||e.message))}
+      c.disabled=false;
+    });
+    const t=document.createElement('span');
+    t.innerHTML='';
+    const b=document.createElement('b');b.textContent=(m.title||'PDF');
+    const sm=document.createElement('small');sm.style.cssText='display:block;color:var(--mute)';sm.textContent=(kindOf(m)==='papers'?'Exam paper':'Material')+' · '+fname(m.folder)+' · '+fmtSize(m.size||0);
+    t.append(b,sm);l.append(c,t);box.append(l);
+  });
+}
+const accSees=(m,u)=>!Array.isArray(m.who)||!m.who.length||m.who.includes(u);
+async function accSet(m,u,on){
+  let eff=(Array.isArray(m.who)&&m.who.length)?m.who.filter(x=>x!=='__none__'):accUsers.slice();
+  const st=new Set(eff);
+  if(on)st.add(u);else st.delete(u);
+  let nw=[...st];
+  if(accUsers.length&&accUsers.every(x=>st.has(x)))nw=[];
+  else if(!nw.length)nw=['__none__'];
+  await saveWho(m,nw);
+}
+async function accBulk(on){
+  const u=$('accUser').value;if(!u)return;
+  for(const m of mats){if(accSees(m,u)!==on){try{await accSet(m,u,on)}catch(e){alert('Could not save: '+(e.code||e.message));break}}}
+  renderAccess();
+}
+$('accessBtn').addEventListener('click',openAccess);
+$('accUser').addEventListener('change',renderAccess);
+$('accAll').addEventListener('click',()=>accBulk(true));
+$('accNone').addEventListener('click',()=>accBulk(false));
+$('accBack').addEventListener('click',()=>{show('admin');listUsers()});
 function buildAdminFiles(){
   const root=$('adminFiles');
   const mkEl=(tag,txt,attrs)=>{const e=document.createElement(tag);if(txt)e.textContent=txt;if(attrs)Object.assign(e,attrs);return e};
